@@ -4,6 +4,8 @@
 
 **Live:** [meesajarjar.com/NeuronAtlas](https://meesajarjar.com/NeuronAtlas/) · **Source:** [github.com/MeesaJarJar/NeuronAtlas](https://github.com/MeesaJarJar/NeuronAtlas)
 
+[![CI](https://github.com/MeesaJarJar/NeuronAtlas/actions/workflows/ci.yml/badge.svg)](https://github.com/MeesaJarJar/NeuronAtlas/actions/workflows/ci.yml)
+
 Type a prompt. SD-Turbo renders a 512² image in one denoising step. At the same time, the
 cross-attention tensors of all 16 attention blocks are streamed back to the browser, turned into
 concept-grounding maps, and arranged as a 3D activation volume. A self-organizing map groups the
