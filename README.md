@@ -72,7 +72,9 @@ A = softmax(Q · Kᵀ / √d_head)      # over all 77 CLIP positions
 
 Heads are averaged. The probability mass is then renormalized over the *real* prompt tokens
 (BOS/EOS/padding removed), so each spatial site distributes its attention across concepts. This is
-an attribution lens, not the model's raw probability mass.
+an attribution lens, not the model's raw probability mass. The token chips show each token's share of
+this prompt-token attention over all 16 layers and spatial sites; the shares sum to 100% within the
+prompt and are not pixel attribution.
 
 The 16 maps are stacked along Z. Plane size follows the feature resolution, producing the
 characteristic 64² → 8² → 64² hourglass. The slider/select can isolate a layer; the image overlay
@@ -228,7 +230,8 @@ variant used for stable screenshots/preview (`npx vite --config vite.stable.conf
 - Attention is correlational. It shows where concepts are routed, not why the model chose them.
 - Steering changes the selected layer's **cross-attention probabilities** at painted sites. It does
   not rewrite `Wq/Wk/Wv` or retrain weights; the rest of the network is frozen. The before/after
-  images use the same seed and text embeddings.
+  images use the same seed and text embeddings. This is attention steering, not inpainting: it can
+  shift texture and layout, but it does not guarantee that a new object appears.
 - Image → concepts retrieves the closest entries from a fixed concept lexicon; it is not a caption.
   The image tower is the paired OpenCLIP ViT-H/14 visual encoder for the SD 2.1 text tower.
 - The probe tensors are fp16: about 5.8 MB per generation (16 head-averaged attention maps + 16

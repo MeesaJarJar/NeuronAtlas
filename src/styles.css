@@ -901,6 +901,20 @@ textarea:focus {
   margin-left: 1px;
 }
 
+.token-chip .pct {
+  margin-left: 1px;
+  padding-left: 5px;
+  border-left: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.token-chip.active .pct {
+  color: #c3d2ee;
+}
+
 .token-chip.special {
   opacity: 0.5;
 }

@@ -175,12 +175,19 @@ export function makeMockActivations(prompt = "a cinematic photo of a snowy cabin
   }
   for (let c = 0; c < tokens.length; c++) importance[c] /= max || 1;
 
+  const shareTotal = importance.reduce((sum, value) => sum + value, 0);
+  const attentionShare = new Float32Array(tokens.length);
+  if (shareTotal > 0) {
+    for (let c = 0; c < tokens.length; c++) attentionShare[c] = (importance[c] / shareTotal) * 100;
+  }
+
   return {
     prompt,
     seed: 7,
     tokens,
     layers,
     importance,
+    attentionShare,
     image: makeImage(),
     timings: { textEncoder: 120, unet: 840, vae: 210, probe: 95, total: 1265 },
   };

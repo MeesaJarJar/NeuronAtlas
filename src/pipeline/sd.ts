@@ -985,6 +985,7 @@ export class SDPipeline {
       tokens: concepts,
       layers,
       importance: probes.importance,
+      attentionShare: probes.attentionShare,
       image,
       timings,
     };
@@ -1180,6 +1181,7 @@ export class SDPipeline {
       tokens: base.concepts,
       layers: probes.layers,
       importance: probes.importance,
+      attentionShare: probes.attentionShare,
       image,
       timings,
     };

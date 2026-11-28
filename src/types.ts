@@ -102,6 +102,12 @@ export interface ActivationSet {
   layers: LayerProbe[];
   /** [nConcepts] in 0..1, mean attention over space and depth. */
   importance: Float32Array;
+  /**
+   * [nConcepts] percent of prompt-token cross-attention mass, summed over
+   * every probed layer and spatial site. Values sum to 100 (special/padding
+   * positions excluded). Optional for old/mock activation sets.
+   */
+  attentionShare?: Float32Array;
   /** 512x512 RGBA render. */
   image: ImageData;
   timings: Timings;

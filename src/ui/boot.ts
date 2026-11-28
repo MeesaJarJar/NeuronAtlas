@@ -116,6 +116,7 @@ export function renderConceptChips(
   selected: number[],
   primary: number,
   onPick: (index: number, additive: boolean) => void,
+  shares?: Float32Array,
 ): void {
   container.innerHTML = "";
   if (!tokens.length) {
@@ -127,10 +128,14 @@ export function renderConceptChips(
   }
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
+    const share = shares?.[i];
+    const hasShare = typeof share === "number" && Number.isFinite(share);
     const chip = document.createElement("button");
     chip.className = "token-chip" + (i === primary ? " active" : "") + (selected.includes(i) ? " sel" : "");
     chip.style.setProperty("--tok", t.color);
-    chip.title = `token #${t.index} · id ${t.id}`;
+    chip.title = hasShare
+      ? `${t.text} · ${share.toFixed(2)}% of prompt attention · token #${t.index} · id ${t.id}`
+      : `token #${t.index} · id ${t.id}`;
     const dot = document.createElement("i");
     const label = document.createElement("span");
     label.textContent = t.text;
@@ -138,6 +143,12 @@ export function renderConceptChips(
     w.className = "w";
     w.textContent = String(i).padStart(2, "0");
     chip.append(dot, label, w);
+    if (hasShare) {
+      const pct = document.createElement("span");
+      pct.className = "pct";
+      pct.textContent = `${share.toFixed(1)}%`;
+      chip.append(pct);
+    }
     chip.addEventListener("click", (e) => onPick(i, e.shiftKey || e.metaKey || e.ctrlKey));
     container.appendChild(chip);
   }

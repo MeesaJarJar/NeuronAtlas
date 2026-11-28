@@ -28,7 +28,7 @@ registerHooks({
 });
 
 const here = import.meta.url;
-const { computeProbes } = await import(new URL("./probe.ts", here).href);
+const { computeProbes, attentionShares } = await import(new URL("./probe.ts", here).href);
 
 let failures = 0;
 function check(name, ok, detail = "") {
@@ -137,6 +137,16 @@ check(
     Math.abs(result.importance[0] - importance0 / importance1) < 1e-6,
   `${result.importance[0]}, ${result.importance[1]}`,
 );
+
+const share0 = (importance0 / (importance0 + importance1)) * 100;
+check(
+  "attention shares normalize raw prompt mass to 100%",
+  Math.abs(result.attentionShare[0] - share0) < 1e-4 &&
+    Math.abs(result.attentionShare[1] - (100 - share0)) < 1e-4,
+  `${result.attentionShare[0]}, ${result.attentionShare[1]}`,
+);
+const zeroShares = attentionShares([0, 0]);
+check("zero mass gives zero shares", zeroShares[0] === 0 && zeroShares[1] === 0);
 check(
   "progress fires once per layer",
   progress.length === 1 && progress[0].done === 1 && progress[0].total === 1,

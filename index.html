@@ -97,7 +97,7 @@
             </div>
             <div class="compare-row" id="compareRow" hidden>
               <span>original</span>
-              <input id="compareRange" type="range" min="0" max="100" value="50" aria-label="Compare original and edited" />
+              <input id="compareRange" type="range" min="0" max="100" value="50" aria-label="Compare original and edited" title="Drag left to reveal the original; right shows the full edited render" />
               <span>edited</span>
               <label class="switch diff-switch" title="Amplified absolute difference between the original and steered images">
                 <input type="checkbox" id="compareDiff" /><span></span>diff
@@ -109,7 +109,7 @@
           <section class="panel tokens-panel">
             <div class="panel-head">
               <span class="eyebrow">03 / CONCEPTS</span>
-              <span class="hint">click to isolate</span>
+              <span class="hint">click to isolate · % attention</span>
             </div>
             <div id="tokenList" class="token-list">
               <p class="empty-note">Prompt tokens appear here after a render. Each color is a concept channel through the network.</p>
@@ -288,7 +288,14 @@
           cross-attention layer at its own resolution; uncheck it for a single-layer edit. The app
           re-runs the UNet and updates the image. With no paint, the steering inputs are zero and the
           render is identical. This edits the layer's cross-attention probabilities, not its raw
-          projection matrices.
+          projection matrices. It is attention steering, not inpainting: it can shift texture and
+          layout, but it does not guarantee that a new object appears.
+        </p>
+        <p class="modal-note">
+          <strong>Token percentages.</strong> Each token's percentage is its share of prompt-token
+          cross-attention mass over all probed layers and spatial sites. The percentages sum to 100%
+          within the prompt; BOS/EOS/padding positions are excluded. This is an attention readout, not
+          pixel attribution.
         </p>
         <p class="modal-note">
           <strong>Image → concepts.</strong> The image icon runs the paired OpenCLIP ViT-H/14 image

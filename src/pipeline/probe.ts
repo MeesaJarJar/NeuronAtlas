@@ -38,6 +38,27 @@ export interface ProbeProgress {
 
 export type ProbeProgressCallback = (progress: ProbeProgress) => void;
 
+/**
+ * Normalize raw per-token attention mass into percentages that sum to 100.
+ * This is the token-list readout: it measures the share of prompt-token
+ * cross-attention mass, not pixel attribution. Zero/negative/non-finite
+ * entries are ignored; an all-zero input returns all zeros.
+ */
+export function attentionShares(mass: ArrayLike<number>): Float32Array {
+  const shares = new Float32Array(mass.length);
+  let total = 0;
+  for (let i = 0; i < mass.length; i++) {
+    const value = Number(mass[i]);
+    if (Number.isFinite(value) && value > 0) total += value;
+  }
+  if (total <= 0) return shares;
+  for (let i = 0; i < mass.length; i++) {
+    const value = Number(mass[i]);
+    if (Number.isFinite(value) && value > 0) shares[i] = (value / total) * 100;
+  }
+  return shares;
+}
+
 const now = (): number =>
   typeof performance !== "undefined" ? performance.now() : Date.now();
 
@@ -268,7 +289,12 @@ export async function computeProbes(
   concepts: ConceptToken[],
   qkv: Map<string, Tensor>,
   onProgress?: ProbeProgressCallback,
-): Promise<{ layers: LayerProbe[]; importance: Float32Array; ms: number }> {
+): Promise<{
+  layers: LayerProbe[];
+  importance: Float32Array;
+  attentionShare: Float32Array;
+  ms: number;
+}> {
   const started = now();
   const totalLayers = manifest.layers.length;
   const nConcepts = concepts.length;
@@ -332,5 +358,6 @@ export async function computeProbes(
     }
   }
 
-  return { layers, importance, ms: now() - started };
+  const attentionShare = attentionShares(importanceSum);
+  return { layers, importance, attentionShare, ms: now() - started };
 }

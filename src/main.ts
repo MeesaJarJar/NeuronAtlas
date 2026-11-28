@@ -478,8 +478,8 @@ async function applySteer(): Promise<void> {
     const result = await p.steer({ layer, mask, concept, mode, strength, applyAll });
     if (seq !== steerSeq) return;
     if (!editedActivations) {
-      comparePct = 50;
-      if (compareRange) compareRange.value = "50";
+      comparePct = 100;
+      if (compareRange) compareRange.value = "100";
     }
     editedActivations = result;
     editLayer = layer;
@@ -776,7 +776,7 @@ store.subscribe((s, changed) => {
   if (changed.has("activations") || changed.has("primary") || changed.has("selected")) {
     const a = s.activations;
     if (tokenList) {
-      renderConceptChips(tokenList, a?.tokens ?? [], s.selected, s.primary, (i, add) => store.selectConcept(i, add));
+      renderConceptChips(tokenList, a?.tokens ?? [], s.selected, s.primary, (i, add) => store.selectConcept(i, add), a?.attentionShare);
     }
     volume.setConcept(s.primary);
     matrix.setPrimary(s.primary);
