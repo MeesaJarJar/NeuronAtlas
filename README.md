@@ -77,8 +77,11 @@ this prompt-token attention over all 16 layers and spatial sites; the shares sum
 prompt and are not pixel attribution.
 
 The 16 maps are stacked along Z. Plane size follows the feature resolution, producing the
-characteristic 64² → 8² → 64² hourglass. The slider/select can isolate a layer; the image overlay
-shows the same field on top of the render.
+characteristic 64² → 8² → 64² hourglass. **EXPLODE** lays the same 16 maps out as an 8 × 2 labelled
+contact sheet at equal display size, so every layer can be compared side by side; **CLOUD** switches
+to the SOM neuron cloud. The slider/select can isolate a layer; the image overlay shows the same
+field on top of the render. See [docs/visualizations.md](docs/visualizations.md) for the planned
+layer-profile, concept-route, and attention-delta modes.
 
 ### 3. Functional atlas (SOM)
 Each neuron `(layer, channel)` has a signature over the prompt tokens taken from its value
@@ -185,7 +188,7 @@ cached with the Cache API; session compilation still happens each page load.
 - **Click a concept chip** — isolate that token everywhere (Shift-click to multi-select)
 - **Click a layer chip** — emphasize one depth plane and pin the image overlay to it
 - **Click a matrix cell** — jump to that token × layer pair
-- **slices / cloud** — layer-stack volume or PCA neuron cloud
+- **slices / explode / cloud** — stacked layer volume, 8 × 2 labelled layer contact sheet, or PCA neuron cloud
 - **Select a layer → paint** — brush a region on the render, then boost / suppress / replace the
   active concept's attention. **All layers** is on by default; uncheck it for a single-layer edit.
 - **original ↔ edited** — wipe the image between the original and steered renders; **diff** shows an

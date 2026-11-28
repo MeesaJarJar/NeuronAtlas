@@ -113,7 +113,7 @@ export interface ActivationSet {
   timings: Timings;
 }
 
-export type ViewMode = "volume" | "cloud";
+export type ViewMode = "volume" | "cloud" | "explode";
 export type SomTargetMode = "neuron" | "spatial";
 
 export interface SomRequest {

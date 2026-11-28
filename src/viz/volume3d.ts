@@ -45,6 +45,15 @@ const FOCUS_ALPHA_GAIN = 0.7;
 const PLANE_OPACITY = 0.72;
 /** Content may occupy this fraction of NDC 0..1; the rest is breathing room. */
 const FIT_FRACTION = 0.84;
+/** Side-by-side layer contact sheet: equal display size, 8 columns x 2 rows. */
+const EXPLODE_SIZE = 0.92;
+const EXPLODE_COLS = 8;
+const EXPLODE_SPACING = 1.08;
+const EXPLODE_ROW_SPACING = 1.32;
+const EXPLODE_ALPHA_GAIN = 0.62;
+const EXPLODE_LABEL_W = 0.82;
+const EXPLODE_HOME_POSITION = new THREE.Vector3(0, 0.95, 5.2);
+const EXPLODE_HOME_TARGET = new THREE.Vector3(0, -0.06, 0);
 
 /**
  * Declutter: only the first and last planes carry a permanent label; the
@@ -59,6 +68,7 @@ const HOME_TARGET = new THREE.Vector3(0, 0.08, 0);
 
 interface LayerVisual {
   index: number;
+  size: number;
   group: THREE.Group;
   plane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   backing: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -145,7 +155,10 @@ function buildAttentionTexture(
   return tex;
 }
 
-function makeLabelSprite(layer: ManifestLayer): THREE.Sprite {
+function makeLabelSprite(
+  layer: ManifestLayer,
+  align: "left" | "center" | "right" = "right",
+): THREE.Sprite {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 64;
@@ -154,16 +167,17 @@ function makeLabelSprite(layer: ManifestLayer): THREE.Sprite {
     ctx.clearRect(0, 0, 256, 64);
     ctx.font =
       '500 27px ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace';
-    ctx.textAlign = "right";
+    ctx.textAlign = align;
     ctx.textBaseline = "middle";
     const text = `${layer.label} · ${layer.res}²`;
+    const x = align === "center" ? 128 : align === "left" ? 12 : 252;
     // Dark halo keeps the label readable over bright attention cores.
     ctx.strokeStyle = "rgba(3, 5, 10, 0.9)";
     ctx.lineWidth = 5;
     ctx.lineJoin = "round";
-    ctx.strokeText(text, 252, 34);
+    ctx.strokeText(text, x, 34);
     ctx.fillStyle = "#dfe9ff";
-    ctx.fillText(text, 252, 34);
+    ctx.fillText(text, x, 34);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -252,7 +266,7 @@ export function createVolumeView(
   scene.background = null;
   scene.fog = new THREE.Fog(FOG_COLOR, 3.6, 7.2);
 
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 60);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 120);
   camera.position.copy(HOME_POSITION);
 
   const controls = new OrbitControls(camera, canvas);
@@ -263,7 +277,7 @@ export function createVolumeView(
   controls.zoomSpeed = 0.8;
   controls.enablePan = false;
   controls.minDistance = 2.3;
-  controls.maxDistance = 14;
+  controls.maxDistance = 50;
   controls.minPolarAngle = 0.14;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.autoRotateSpeed = 0.55;
@@ -311,12 +325,13 @@ export function createVolumeView(
   let tweenStart = 0;
   const tweenFrom = new THREE.Vector3();
   const tweenTargetFrom = new THREE.Vector3();
+  const tweenHomeTarget = new THREE.Vector3().copy(HOME_TARGET);
 
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const cameraRight = new THREE.Vector3();
   const cameraUp = new THREE.Vector3();
-  const fitCamera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+  const fitCamera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
   const fitDir = new THREE.Vector3();
   const fitPoint = new THREE.Vector3();
   const fitRight = new THREE.Vector3();
@@ -331,6 +346,18 @@ export function createVolumeView(
    */
   function updateLabelAnchors(): void {
     if (!stack) return;
+    if (mode === "explode") {
+      for (const visual of stack.visuals) {
+        const label = visual.label;
+        if (!label) continue;
+        label.position.set(
+          visual.group.position.x,
+          visual.group.position.y - visual.size / 2 - 0.2,
+          0.02,
+        );
+      }
+      return;
+    }
     cameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     cameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
@@ -369,9 +396,24 @@ export function createVolumeView(
     fitRight.set(1, 0, 0).applyQuaternion(fitCamera.quaternion);
     fitUp.set(0, 1, 0).applyQuaternion(fitCamera.quaternion);
 
-    const halfX = (BASE_SIZE + 0.28) / 2;
-    const halfY = halfX;
-    const halfZ = ((FALLBACK_LAYERS - 1) * SPACING + 0.34) / 2;
+    let halfX: number;
+    let halfY: number;
+    let halfZ: number;
+    if (mode === "explode" && stack) {
+      const count = stack.visuals.length;
+      const cols = Math.min(EXPLODE_COLS, count);
+      const rows = Math.ceil(count / cols);
+      halfX =
+        ((cols - 1) * EXPLODE_SPACING + Math.max(EXPLODE_SIZE, EXPLODE_LABEL_W)) / 2 +
+        0.18;
+      halfY =
+        ((rows - 1) / 2) * EXPLODE_ROW_SPACING + EXPLODE_SIZE / 2 + 0.36;
+      halfZ = 0.35;
+    } else {
+      halfX = (BASE_SIZE + 0.28) / 2;
+      halfY = halfX;
+      halfZ = ((FALLBACK_LAYERS - 1) * SPACING + 0.34) / 2;
+    }
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sy = -1; sy <= 1; sy += 2) {
         for (let sz = -1; sz <= 1; sz += 2) {
@@ -469,12 +511,17 @@ export function createVolumeView(
     if (!stack) return;
     for (const visual of stack.visuals) {
       // A focused slice is alone on screen, so it can carry much more alpha
-      // than the sixteen-plane stack without clipping.
-      const gain =
-        visual.index === selectedLayer ? FOCUS_ALPHA_GAIN : SLICE_ALPHA_GAIN;
+      // than the sixteen-plane stack without clipping. An exploded strip has
+      // no additive pile-up at all, so every plane gets the higher gain.
+      const gain = textureGainFor(visual.index);
       refreshLayerTexture(visual, gain);
     }
     applyAppearance();
+  }
+
+  function textureGainFor(index: number): number {
+    if (mode === "explode") return EXPLODE_ALPHA_GAIN;
+    return index === selectedLayer ? FOCUS_ALPHA_GAIN : SLICE_ALPHA_GAIN;
   }
 
   function buildStack(): void {
@@ -484,6 +531,7 @@ export function createVolumeView(
       ? source.layers.map((l) => l.info.res)
       : FALLBACK_RES.slice(0, FALLBACK_LAYERS);
     const count = resList.length || FALLBACK_LAYERS;
+    const isExplode = mode === "explode";
     const group = new THREE.Group();
     group.name = "attention-stack";
     const visuals: LayerVisual[] = [];
@@ -494,10 +542,16 @@ export function createVolumeView(
 
     for (let i = 0; i < count; i++) {
       const res = resList[i] ?? 64;
-      const size = layerSize(res);
-      const z = (i - (count - 1) / 2) * SPACING;
+      const size = isExplode ? EXPLODE_SIZE : layerSize(res);
+      const cols = isExplode ? Math.min(EXPLODE_COLS, count) : 1;
+      const rows = isExplode ? Math.ceil(count / cols) : 1;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = isExplode ? (col - (cols - 1) / 2) * EXPLODE_SPACING : 0;
+      const y = isExplode ? ((rows - 1) / 2 - row) * EXPLODE_ROW_SPACING : 0;
+      const z = isExplode ? 0 : (i - (count - 1) / 2) * SPACING;
       const planeGroup = new THREE.Group();
-      planeGroup.position.z = z;
+      planeGroup.position.set(x, y, z);
       planeGroup.name = `layer-${i}`;
 
       const backingMat = new THREE.MeshBasicMaterial({
@@ -542,11 +596,17 @@ export function createVolumeView(
 
       let label: THREE.Sprite | null = null;
       if (source?.layers[i]) {
-        label = makeLabelSprite(source.layers[i].info);
-        // Right-aligned in its canvas; animate() re-anchors labels to a
-        // camera-relative column so they never drift over the data.
-        label.position.set(-1.8, 0, 0.02);
-        label.visible = false;
+        label = makeLabelSprite(source.layers[i].info, isExplode ? "center" : "right");
+        if (isExplode) {
+          label.scale.set(EXPLODE_LABEL_W, LABEL_H, 1);
+          label.position.set(x, y - size / 2 - 0.2, 0.02);
+          label.visible = true;
+        } else {
+          // Right-aligned in its canvas; animate() re-anchors labels to a
+          // camera-relative column so they never drift over the data.
+          label.position.set(-1.8, 0, 0.02);
+          label.visible = false;
+        }
       }
 
       planeGroup.add(backing, border, plane);
@@ -556,6 +616,7 @@ export function createVolumeView(
       if (label) group.add(label);
       visuals.push({
         index: i,
+        size,
         group: planeGroup,
         plane,
         backing,
@@ -635,9 +696,11 @@ export function createVolumeView(
     if (!stack) return;
     const hasData = activation !== null;
     const isCloud = mode === "cloud";
+    const isExplode = mode === "explode";
     const showCloud = isCloud && som !== null;
     const cloudDim = isCloud && som === null;
 
+    frame.visible = !isExplode;
     stack.group.visible = !showCloud;
     if (cloud) cloud.visible = showCloud;
 
@@ -646,21 +709,22 @@ export function createVolumeView(
       const focused = selectedLayer === visual.index;
       const hovered = hoveredLayer === visual.index && !isCloud && hasData;
 
-      let factor = selectedLayer < 0 ? 1 : active ? 1 : 0.11;
+      let factor = selectedLayer < 0 ? 1 : active ? 1 : isExplode ? 0.55 : 0.11;
       if (hovered) factor = Math.min(1.2, factor * 1.3);
       const globalDim = cloudDim ? 0.16 : 1;
 
       visual.plane.visible = hasData && !!visual.plane.material.map;
       visual.plane.material.opacity =
-        (focused ? 1 : PLANE_OPACITY) * factor * globalDim;
+        (focused ? 1 : isExplode ? 0.92 : PLANE_OPACITY) * factor * globalDim;
 
       // In focus mode the selected slice may sit at the back of the stack.
       // The other planes are additive and harmless, but their normal-blended
       // dark backing cards would sit in front of it and wash it out. Hide them.
-      const hideBacking = hasData && selectedLayer >= 0 && !focused && !cloudDim;
+      const hideBacking =
+        hasData && selectedLayer >= 0 && !focused && !cloudDim && !isExplode;
       visual.backing.visible = !hideBacking;
       visual.backing.material.opacity =
-        (hasData ? (focused || selectedLayer < 0 ? 0.5 : 0.03) : 0.24) *
+        (hasData ? (isExplode ? 0.5 : focused || selectedLayer < 0 ? 0.5 : 0.03) : 0.24) *
         (cloudDim ? 0.5 : 1);
 
       // Draw the selected plane after the rest so no residual card can mute it.
@@ -668,20 +732,38 @@ export function createVolumeView(
       visual.border.renderOrder = focused && selectedLayer >= 0 ? 13 : 1;
 
       visual.border.material.opacity =
-        ((hasData ? (focused ? 0.9 : selectedLayer < 0 ? 0.4 : 0.14) : 0.28) *
+        ((hasData
+          ? isExplode
+            ? focused
+              ? 0.95
+              : 0.5
+            : focused
+              ? 0.9
+              : selectedLayer < 0
+                ? 0.4
+                : 0.14
+          : 0.28) *
           (hovered ? 1.35 : 1)) *
         (cloudDim ? 0.4 : 1);
 
       if (visual.label) {
         visual.label.visible =
-          hasData && !cloudDim && (LABEL_INDICES.has(visual.index) || focused || hovered);
-        visual.label.material.opacity = focused
-          ? 1
-          : hovered
-            ? 0.72
-            : selectedLayer < 0
-              ? 0.46
-              : 0.16;
+          hasData &&
+          !cloudDim &&
+          (isExplode || LABEL_INDICES.has(visual.index) || focused || hovered);
+        visual.label.material.opacity = isExplode
+          ? focused
+            ? 1
+            : hovered
+              ? 0.9
+              : 0.78
+          : focused
+            ? 1
+            : hovered
+              ? 0.72
+              : selectedLayer < 0
+                ? 0.46
+                : 0.16;
         visual.label.material.color.set(focused ? 0x9be9ff : 0xffffff);
       }
     }
@@ -731,7 +813,7 @@ export function createVolumeView(
       if (event.button !== 0 || event.pointerId !== downPointer) return;
       downPointer = -1;
       const moved = Math.hypot(event.clientX - downX, event.clientY - downY);
-      if (moved > 5 || !activation || mode !== "volume") return;
+      if (moved > 5 || !activation || (mode !== "volume" && mode !== "explode")) return;
       const hit = raycastPlane(event);
       if (!hit) return;
       const layer = hit.object.userData.layer;
@@ -743,7 +825,7 @@ export function createVolumeView(
   canvas.addEventListener(
     "pointermove",
     (event) => {
-      if (mode !== "volume" || !activation) {
+      if ((mode !== "volume" && mode !== "explode") || !activation) {
         setHover(-1);
         canvas.style.cursor = "grab";
         return;
@@ -776,15 +858,19 @@ export function createVolumeView(
     tweenFrom.copy(camera.position);
     tweenTargetFrom.copy(controls.target);
 
+    const homePos = mode === "explode" ? EXPLODE_HOME_POSITION : HOME_POSITION;
+    const homeTgt = mode === "explode" ? EXPLODE_HOME_TARGET : HOME_TARGET;
+    tweenHomeTarget.copy(homeTgt);
+
     // Reset to the home direction at a distance that fits this aspect ratio.
-    const homeDir = fitDir.copy(HOME_POSITION).sub(HOME_TARGET).normalize();
-    const baseDistance = HOME_POSITION.distanceTo(HOME_TARGET);
-    const need = fittingDistance(homeDir, HOME_TARGET, baseDistance);
+    const homeDir = fitDir.copy(homePos).sub(homeTgt).normalize();
+    const baseDistance = homePos.distanceTo(homeTgt);
+    const need = fittingDistance(homeDir, homeTgt, baseDistance);
     const homeDistance = Math.min(
       controls.maxDistance,
       Math.max(controls.minDistance, need),
     );
-    homeTargetPosition.copy(HOME_TARGET).addScaledVector(homeDir, homeDistance);
+    homeTargetPosition.copy(homeTgt).addScaledVector(homeDir, homeDistance);
 
     tweenStart = performance.now();
     tweenActive = true;
@@ -798,7 +884,7 @@ export function createVolumeView(
       const u = Math.min(1, (now - tweenStart) / 560);
       const k = 1 - Math.pow(1 - u, 3);
       camera.position.lerpVectors(tweenFrom, homeTargetPosition, k);
-      controls.target.lerpVectors(tweenTargetFrom, HOME_TARGET, k);
+      controls.target.lerpVectors(tweenTargetFrom, tweenHomeTarget, k);
       if (u >= 1) {
         tweenActive = false;
         ensureCameraFit();
@@ -866,19 +952,21 @@ export function createVolumeView(
 
       if (stack && selectedLayer !== previous) {
         if (previous >= 0 && previous < stack.visuals.length) {
-          refreshLayerTexture(stack.visuals[previous], SLICE_ALPHA_GAIN);
+          refreshLayerTexture(stack.visuals[previous], textureGainFor(previous));
         }
         if (selectedLayer >= 0) {
-          refreshLayerTexture(stack.visuals[selectedLayer], FOCUS_ALPHA_GAIN);
+          refreshLayerTexture(stack.visuals[selectedLayer], textureGainFor(selectedLayer));
         }
       }
       applyAppearance();
     },
 
     setMode(next: ViewMode): void {
+      if (mode === next) return;
       mode = next;
+      buildStack();
       applyAppearance();
-      ensureCameraFit();
+      resetView();
     },
 
     setSom(next: SomResult | null): void {
