@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#06080f" />
+    <meta
+      name="description"
+      content="Meesa Neuron Atlas — explore the concept-grounding cross-attention tensors and a self-organizing map of SD-Turbo's UNet neurons, running entirely in the browser with WebGPU."
+    />
+    <title>Meesa Neuron Atlas · SD-Turbo Concept Explorer</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306080f'/%3E%3Cpath d='M16 4.5 26.5 10.7v10.6L16 27.5 5.5 21.3V10.7L16 4.5Z' fill='none' stroke='%236ee7ff' stroke-width='1.3'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%236ee7ff'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 3 28 10v12L16 29 4 22V10L16 3Z" stroke="currentColor" stroke-width="1.2" />
+              <path d="M16 3v13M16 16l12-6M16 16 4 10M16 16v13" stroke="currentColor" stroke-width="0.7" opacity=".55" />
+              <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+              <circle cx="16" cy="3" r="1.4" fill="currentColor" opacity=".8" />
+              <circle cx="28" cy="10" r="1.4" fill="currentColor" opacity=".8" />
+              <circle cx="4" cy="10" r="1.4" fill="currentColor" opacity=".8" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>MEESA NEURON ATLAS</h1>
+            <p>SD-TURBO · CONCEPT GROUNDING IN A 1-STEP UNET</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="chip" id="gpuBadge"><i></i><span>checking WebGPU</span></span>
+          <span class="chip mono" id="modelBadge">NETWORK IDLE</span>
+          <span class="chip mono" id="perfBadge">— ms</span>
+          <button id="btnInfo" class="chip info-btn" title="How this works">method ?</button>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="col col-left">
+          <section class="panel prompt-panel">
+            <div class="panel-head">
+              <span class="eyebrow">01 / PROMPT</span>
+              <span class="hint" id="tokenCount">0 tokens</span>
+            </div>
+            <label class="sr-only" for="promptInput">Prompt</label>
+            <textarea id="promptInput" spellcheck="false" rows="3">a cinematic photo of a snowy cabin in a pine forest at dusk, warm window light</textarea>
+            <div class="prompt-actions">
+              <button id="btnGenerate" class="btn btn-primary" disabled>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5 12 8l-7 4.5v-9Z" fill="currentColor" /></svg>
+                <span>Generate</span>
+                <span class="kbd">⌘↵</span>
+              </button>
+              <button id="btnRandomSeed" class="btn btn-icon" title="Randomize seed" aria-label="Randomize seed">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h3l8 10h3M3 15h3l8-10h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" /><circle cx="16.5" cy="5" r="1.6" fill="currentColor" /><circle cx="16.5" cy="15" r="1.6" fill="currentColor" /></svg>
+              </button>
+              <button id="btnVision" class="btn btn-icon" title="Extract concepts from an image" aria-label="Extract concepts from an image">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="12.5" height="10.5" rx="1.6" stroke="currentColor" stroke-width="1.2" fill="none" /><circle cx="6.5" cy="7" r="1.2" fill="currentColor" /><path d="m4 12 3-2.6 2.2 2 2.3-3 2.5 3.1" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" /><path d="M16.2 12.2v4.7M13.8 14.5h4.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+              </button>
+            </div>
+            <div class="field-row">
+              <label class="field"><span>SEED</span><input id="seedInput" type="number" value="0" min="0" step="1" /></label>
+              <label class="field"><span>STEPS</span><select id="stepsSelect" disabled><option value="1">1 · distilled</option></select></label>
+            </div>
+            <div class="gen-status" id="genStatus">Network not loaded. Prepare the weights to begin.</div>
+          </section>
+
+          <section class="panel image-panel">
+            <div class="panel-head">
+              <span class="eyebrow">02 / RENDER</span>
+              <span class="hint" id="imageModeLabel">concept overlay</span>
+            </div>
+            <div class="image-stage" id="imageStage">
+              <canvas id="imageCanvas" width="512" height="512" aria-label="Original render"></canvas>
+              <canvas id="overlayCanvas" width="512" height="512" aria-label="Edited render"></canvas>
+              <canvas id="paintCanvas" width="512" height="512" aria-hidden="true"></canvas>
+              <div class="compare-divider" id="compareDivider" hidden></div>
+              <div class="paint-hint" id="paintHint" hidden>draw on this image · not the 3D view</div>
+              <div class="image-empty" id="imageEmpty">
+                <div class="empty-glyph" aria-hidden="true">
+                  <svg viewBox="0 0 64 64" fill="none"><rect x="9" y="9" width="46" height="46" rx="4" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4" /><path d="M23 40V25l9 6 9-6v15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </div>
+                <p>Your render appears here.</p>
+                <span>512 × 512 · one UNet evaluation</span>
+              </div>
+            </div>
+            <div class="image-tools">
+              <label class="switch"><input type="checkbox" id="overlayToggle" checked /><span></span>overlay</label>
+              <input id="overlayOpacity" type="range" min="0" max="100" value="62" aria-label="Overlay opacity" />
+              <select id="overlayLayer" class="mini-select" aria-label="Overlay layer"><option value="auto">auto</option></select>
+              <button id="btnSaveImage" class="btn btn-ghost btn-sm" disabled>save png</button>
+            </div>
+            <div class="compare-row" id="compareRow" hidden>
+              <span>original</span>
+              <input id="compareRange" type="range" min="0" max="100" value="50" aria-label="Compare original and edited" />
+              <span>edited</span>
+              <label class="switch diff-switch" title="Amplified absolute difference between the original and steered images">
+                <input type="checkbox" id="compareDiff" /><span></span>diff
+              </label>
+            </div>
+            <div class="timings" id="timings"><span>unet —</span><span>vae —</span><span>probe —</span></div>
+          </section>
+
+          <section class="panel tokens-panel">
+            <div class="panel-head">
+              <span class="eyebrow">03 / CONCEPTS</span>
+              <span class="hint">click to isolate</span>
+            </div>
+            <div id="tokenList" class="token-list">
+              <p class="empty-note">Prompt tokens appear here after a render. Each color is a concept channel through the network.</p>
+            </div>
+          </section>
+        </aside>
+
+        <section class="col col-center">
+          <div class="panel volume-panel">
+            <div class="panel-head volume-head">
+              <div class="volume-title-wrap">
+                <span class="eyebrow">04 / ACTIVATION VOLUME</span>
+                <h2 id="volumeTitle">cross-attention · layer × space</h2>
+              </div>
+              <div class="volume-tools">
+                <div class="seg" id="viewMode" role="group" aria-label="Volume display mode">
+                  <button data-mode="volume" class="active">slices</button>
+                  <button data-mode="cloud">cloud</button>
+                </div>
+                <button id="btnRotate" class="btn btn-ghost btn-sm">orbit</button>
+                <button id="btnResetView" class="btn btn-ghost btn-sm">reset</button>
+              </div>
+            </div>
+            <div class="volume-stage">
+              <div id="volumeCanvas"></div>
+              <div class="volume-hud" id="volumeHud">
+                <span class="hud-dot"></span><span id="hudToken">no concept selected</span>
+              </div>
+              <div class="paint-hint volume" id="volumePaintHint" hidden>3D view is read-only · paint on 02 / RENDER</div>
+              <div class="axis-labels" aria-hidden="true"><span class="ax-z">layer depth</span><span class="ax-x">space x</span><span class="ax-y">space y</span></div>
+              <div class="volume-legend" id="volumeLegend">
+                <span class="legend-title">attention</span>
+                <span class="ramp"></span>
+                <span class="ramp-ends"><i>low</i><i>high</i></span>
+              </div>
+            </div>
+            <div class="layer-rail" id="layerRail" aria-label="Layer selector"></div>
+            <div class="steer-bar" id="steerBar">
+              <div class="steer-meta">
+                <span class="eyebrow">07 / STEER ATTENTION</span>
+                <b id="steerLayer">select a layer</b>
+              </div>
+              <button id="btnPaint" class="btn btn-ghost btn-sm" title="Paint a spatial edit mask on the selected layer" disabled>paint</button>
+              <select id="steerMode" class="mini-select" aria-label="Steer mode">
+                <option value="boost">boost</option>
+                <option value="suppress">suppress</option>
+                <option value="replace">replace</option>
+              </select>
+              <label class="mini-field">strength <input id="steerStrength" type="range" min="0" max="100" value="60" /></label>
+              <label class="mini-field">brush <input id="steerBrush" type="range" min="1" max="24" value="6" /></label>
+              <label class="switch" title="Apply the painted region to all 16 cross-attention layers, not just the selected one">
+                <input type="checkbox" id="steerAll" checked /><span></span>all layers
+              </label>
+              <div class="seg" id="dataMode" hidden>
+                <button data-data="original">original</button>
+                <button data-data="edited" class="active">edited</button>
+              </div>
+              <button id="btnSteerReset" class="btn btn-ghost btn-sm" disabled>reset</button>
+              <span class="steer-status" id="steerStatus">original</span>
+            </div>
+            <div class="matrix-wrap">
+              <div class="matrix-head">
+                <span class="eyebrow">TOKEN × LAYER</span>
+                <span class="hint" id="matrixHint">mean attention · click a cell to focus</span>
+              </div>
+              <canvas id="matrixCanvas" height="128"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <aside class="col col-right">
+          <section class="panel som-panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <span class="eyebrow">05 / FUNCTIONAL ATLAS</span>
+                <h2>self-organizing map</h2>
+              </div>
+              <select id="somTarget" class="mini-select" aria-label="SOM target">
+                <option value="neuron">neurons</option>
+                <option value="spatial">positions</option>
+              </select>
+            </div>
+            <div class="som-stage">
+              <canvas id="somCanvas" width="512" height="512"></canvas>
+              <div class="som-empty" id="somEmpty">
+                <div class="empty-glyph small" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" fill="none"><path d="M8 8h10v10H8zM19 8h10v10H19zM30 8h10v10H30zM8 19h10v10H8zM19 19h10v10H19zM30 19h10v10H30zM8 30h10v10H8zM19 30h10v10H19zM30 30h10v10H30z" stroke="currentColor" stroke-width=".8" opacity=".65" /></svg>
+                </div>
+                <p>Train a map over the prompt-conditioned neurons to reveal functional areas.</p>
+              </div>
+            </div>
+            <div class="som-controls">
+              <button id="btnTrainSom" class="btn btn-primary btn-sm" disabled>Build map</button>
+              <label class="switch"><input type="checkbox" id="somUmatrix" /><span></span>u-matrix</label>
+              <span class="som-status" id="somStatus">idle</span>
+            </div>
+            <div class="som-legend" id="somLegend"></div>
+          </section>
+
+          <section class="panel inspector-panel">
+            <div class="panel-head">
+              <span class="eyebrow">06 / INSPECTOR</span>
+              <span class="hint mono" id="inspectorId">—</span>
+            </div>
+            <div id="inspector" class="inspector">
+              <p class="empty-note">Hover or click a map cell to inspect its neurons, their top concepts, and where they live in the network.</p>
+            </div>
+          </section>
+        </aside>
+      </main>
+
+      <footer class="statusbar">
+        <div id="statusLine">booting…</div>
+        <div class="status-right"><span>SD-TURBO · 1-STEP · 512²</span><span>real UNet cross-attention</span></div>
+      </footer>
+    </div>
+
+    <div id="lightbox" class="modal lightbox hidden" role="dialog" aria-modal="true" aria-labelledby="lightboxCaption">
+      <div class="lightbox-card">
+        <div class="lightbox-head">
+          <div>
+            <span class="eyebrow">CONCEPT GROUNDING</span>
+            <span id="lightboxCaption" class="lightbox-caption">—</span>
+          </div>
+          <button id="btnLightboxClose" class="btn btn-ghost btn-sm">close</button>
+        </div>
+        <canvas id="lightboxCanvas" width="768" height="768"></canvas>
+      </div>
+    </div>
+
+    <div id="info" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">METHOD / CAVEATS</span>
+            <h2 id="infoTitle">What you are looking at</h2>
+          </div>
+          <button id="btnInfoClose" class="btn btn-ghost btn-sm">close</button>
+        </div>
+        <div class="modal-grid">
+          <section>
+            <h3>01 · the probe</h3>
+            <p>
+              SD-Turbo's 16 cross-attention blocks are instrumented after their softmax and at the
+              value projections, with optional attention-override inputs. The image is produced by
+              the untouched denoising graph; the probes do not alter it.
+            </p>
+          </section>
+          <section>
+            <h3>02 · concept attention</h3>
+            <p>
+              For every prompt token and attention head we compute
+              <span class="mono">softmax(QKᵀ/√d)</span>, then average the heads. Maps are renormalized
+              across the real prompt tokens (padding excluded), so each spatial site distributes its
+              attention over concepts. The 3D volume stacks those maps along layer depth; plane size is
+              the feature resolution, 64² → 8² → 64².
+            </p>
+          </section>
+          <section>
+            <h3>03 · functional atlas</h3>
+            <p>
+              Each neuron (layer × channel) gets a signature over the prompt tokens from its value
+              projection. Signatures are standardized, reduced with PCA, and organized by a 26×26
+              self-organizing map. Cells take the color of their dominant concept; the U-matrix marks
+              functional boundaries. Switch to <em>positions</em> to cluster spatial sites by their
+              concept-attention profile instead. It is an atlas of
+              <em>prompt-conditioned</em> function, not a literal map of weight volumes.
+            </p>
+          </section>
+        </div>
+        <p class="modal-note">
+          <strong>Steering.</strong> Pick a layer in the rail, enable <em>paint</em>, and brush a region
+          on the <em>02 / RENDER image on the left</em> — the 3D activation volume and the SOM are
+          read-only visualizations. Boost, suppress, or replace the selected concept's attention at
+          those sites. <em>All layers</em> is on by default, so the painted mask is applied to every
+          cross-attention layer at its own resolution; uncheck it for a single-layer edit. The app
+          re-runs the UNet and updates the image. With no paint, the steering inputs are zero and the
+          render is identical. This edits the layer's cross-attention probabilities, not its raw
+          projection matrices.
+        </p>
+        <p class="modal-note">
+          <strong>Image → concepts.</strong> The image icon runs the paired OpenCLIP ViT-H/14 image
+          tower, ranks a fixed concept lexicon embedded by the same CLIP text encoder, and shows the
+          top concept words with their BPE tokens. This is embedding retrieval, not a free-form
+          caption. The 1.2 GB image tower loads on demand and stays in the browser.
+        </p>
+        <p class="modal-note">
+          Attention is one lens on concept grounding, not a causal explanation. Head averaging hides
+          specialization; SD-Turbo is a 1-step distilled model. Everything runs locally — no prompt,
+          image, or activation leaves this machine.
+        </p>
+        <p class="modal-note dim">
+          SD-Turbo weights: <span class="mono">schmuell/sd-turbo-ort-web</span> · ONNX Runtime Web
+          (WebGPU) · three.js · Stability AI Non-Commercial Research Community License.
+        </p>
+      </div>
+    </div>
+
+    <div id="boot" class="boot">
+      <div class="boot-card">
+        <div class="boot-top">
+          <div class="brand-mark large" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 3 28 10v12L16 29 4 22V10L16 3Z" stroke="currentColor" stroke-width="1.2" />
+              <path d="M16 3v13M16 16l12-6M16 16 4 10M16 16v13" stroke="currentColor" stroke-width="0.7" opacity=".55" />
+              <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <span class="eyebrow">MEESA NEURON ATLAS / FIRST RUN</span>
+            <h2>Prepare the network</h2>
+          </div>
+        </div>
+        <p class="boot-desc">
+          SD-Turbo runs locally on your GPU through ONNX Runtime Web. The first visit downloads
+          <strong>2.4 GB</strong> of fp16 weights; they are cached and reused afterwards. Nothing leaves your machine.
+        </p>
+        <div class="boot-models" id="bootModels">
+          <div class="boot-model"><span class="dot"></span><span class="bm-name">Text encoder</span><span class="bm-size">650 MB</span><span class="bm-state">pending</span></div>
+          <div class="boot-model"><span class="dot"></span><span class="bm-name">UNet + probes</span><span class="bm-size">1.65 GB</span><span class="bm-state">pending</span></div>
+          <div class="boot-model"><span class="dot"></span><span class="bm-name">VAE decoder</span><span class="bm-size">95 MB</span><span class="bm-state">pending</span></div>
+        </div>
+        <div class="boot-progress"><div id="bootProgress"></div></div>
+        <div class="boot-status" id="bootStatus">ready to download · WebGPU recommended</div>
+        <div class="boot-actions">
+          <button id="btnBootLoad" class="btn btn-primary">Load SD-Turbo</button>
+          <button id="btnBootVision" class="btn btn-ghost">Analyze an image</button>
+          <button id="btnBootClose" class="btn btn-ghost" disabled>Enter atlas</button>
+        </div>
+        <p class="boot-note">
+          Weights: <span class="mono">schmuell/sd-turbo-ort-web</span> · probe outputs added to the UNet graph.
+          Model license: Stability AI Non-Commercial Research Community License.
+        </p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

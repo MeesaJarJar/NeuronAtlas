@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WebGPU probe</title>
+    <style>
+      body { font: 13px ui-monospace, monospace; background: #06080f; color: #e7edff; padding: 24px; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>WebGPU probe</h1>
+    <pre id="out">checking…</pre>
+    <script>
+      window.__gpu = (async () => {
+        const out = document.getElementById("out");
+        const result = {
+          ua: navigator.userAgent,
+          hasGpu: "gpu" in navigator,
+          adapter: null,
+          features: [],
+          device: false,
+          error: null,
+          timestamp: new Date().toISOString(),
+        };
+        try {
+          if (!navigator.gpu) throw new Error("navigator.gpu missing");
+          const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+          if (!adapter) throw new Error("requestAdapter returned null");
+          result.adapter = adapter.info
+            ? {
+                vendor: adapter.info.vendor,
+                architecture: adapter.info.architecture,
+                device: adapter.info.device,
+                description: adapter.info.description,
+              }
+            : { note: "adapter.info unavailable" };
+          result.features = [...adapter.features].sort();
+          const device = await adapter.requestDevice();
+          result.device = !!device;
+          device.destroy?.();
+        } catch (e) {
+          result.error = String(e && e.message ? e.message : e);
+        }
+        out.textContent = JSON.stringify(result, null, 2);
+        document.title = result.hasGpu && result.device ? "WebGPU OK" : "WebGPU FAIL";
+        return result;
+      })();
+    </script>
+  </body>
+</html>

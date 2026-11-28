@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.onnx binary
+*.onnx_data binary
+*.bin binary
+*.wasm binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary

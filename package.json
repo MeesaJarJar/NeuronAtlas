@@ -1,0 +1,50 @@
+{
+  "name": "meesa-neuron-atlas",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "SD-Turbo WebGPU concept activation atlas — 3D cross-attention tensors and a self-organizing map of UNet neurons.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MeesaJarJar/NeuronAtlas.git"
+  },
+  "homepage": "https://meesajarjar.com/NeuronAtlas/",
+  "bugs": {
+    "url": "https://github.com/MeesaJarJar/NeuronAtlas/issues"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "keywords": [
+    "stable-diffusion",
+    "sd-turbo",
+    "webgpu",
+    "onnxruntime",
+    "clip",
+    "cross-attention",
+    "self-organizing-map",
+    "interpretability"
+  ],
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "prepare:models": "python scripts/prepare_models.py",
+    "prepare:vision": "python scripts/prepare_vision.py",
+    "setup:ort": "node scripts/copy-ort.mjs",
+    "predev": "node scripts/copy-ort.mjs",
+    "prebuild": "node scripts/copy-ort.mjs"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.23.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0",
+    "typescript": "5.7.2",
+    "vite": "6.0.3"
+  }
+}

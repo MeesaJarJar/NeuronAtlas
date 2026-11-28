@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#06080f" />
+    <title>Activation Volume · Dev Harness</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 3 28 10v12L16 29 4 22V10L16 3Z" stroke="currentColor" stroke-width="1.2" />
+              <path d="M16 3v13M16 16l12-6M16 16 4 10M16 16v13" stroke="currentColor" stroke-width="0.7" opacity=".55" />
+              <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+              <circle cx="16" cy="3" r="1.4" fill="currentColor" opacity=".8" />
+              <circle cx="28" cy="10" r="1.4" fill="currentColor" opacity=".8" />
+              <circle cx="4" cy="10" r="1.4" fill="currentColor" opacity=".8" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>MEESA NEURON ATLAS</h1>
+            <p>DEV / ACTIVATION VOLUME · MOCK ACTIVATIONS</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="chip mono"><i></i><span id="statusChipText">loading mock</span></span>
+          <span class="chip mono" id="conceptChip">concept · <span id="conceptChipText">—</span></span>
+        </div>
+      </header>
+
+      <main class="layout harness-layout">
+        <section class="col col-center">
+          <div class="panel volume-panel">
+            <div class="panel-head volume-head">
+              <div class="volume-title-wrap">
+                <span class="eyebrow">04 / ACTIVATION VOLUME</span>
+                <h2>cross-attention · layer × space</h2>
+              </div>
+              <div class="volume-tools">
+                <div class="seg" id="modeSeg" role="group" aria-label="Volume display mode">
+                  <button data-mode="volume" class="active">slices</button>
+                  <button data-mode="cloud">cloud</button>
+                </div>
+                <button id="btnRotate" class="btn btn-ghost btn-sm active">orbit</button>
+                <button id="btnResetView" class="btn btn-ghost btn-sm">reset</button>
+              </div>
+            </div>
+
+            <div class="volume-stage">
+              <div id="volumeCanvas"></div>
+              <div class="volume-hud">
+                <span class="hud-dot" id="hudDot"></span><span id="hudToken">no concept selected</span>
+              </div>
+              <div class="axis-labels" aria-hidden="true">
+                <span class="ax-z">layer depth</span><span class="ax-x">space x</span><span class="ax-y">space y</span>
+              </div>
+              <div class="volume-legend">
+                <span class="legend-title">attention</span>
+                <span class="ramp"></span>
+                <span class="ramp-ends"><i>low</i><i>high</i></span>
+              </div>
+            </div>
+
+            <div class="layer-rail" id="layerRail" aria-label="Layer selector"></div>
+
+            <div class="matrix-wrap">
+              <div class="matrix-head">
+                <span class="eyebrow">TOKEN × LAYER</span>
+                <span class="hint" id="matrixHint">mean attention · click a cell to focus</span>
+              </div>
+              <canvas id="matrixCanvas" height="128" aria-label="Token by layer attention matrix"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <aside class="col harness-side">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="eyebrow">CONCEPTS</span>
+              <span class="hint">click to isolate</span>
+            </div>
+            <div id="conceptChips" class="token-list" aria-label="Prompt concepts"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <span class="eyebrow">PICK LOG</span>
+              <span class="hint">console + here</span>
+            </div>
+            <div id="pickLog" class="harness-log" aria-live="polite">ready</div>
+            <p class="empty-note harness-note">
+              Drag to orbit, scroll to zoom, click a slice or rail chip to focus a layer,
+              click a matrix cell to focus both concept and layer. Double-click the stage to reset.
+            </p>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <style>
+      .harness-layout {
+        grid-template-columns: minmax(0, 1fr) 292px;
+        min-height: 0;
+      }
+      .harness-side {
+        overflow-y: auto;
+      }
+      .harness-side .token-list {
+        max-height: 46vh;
+      }
+      .harness-log {
+        min-height: 92px;
+        margin: 0;
+        padding: 7px 8px;
+        border: 1px solid rgba(26, 35, 55, 0.7);
+        border-radius: 7px;
+        background: #05080f;
+        color: #8290ad;
+        font-family: var(--mono);
+        font-size: 8.5px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .harness-note {
+        margin-top: 9px;
+        font-size: 9.5px;
+      }
+      @media (max-width: 1020px) {
+        .harness-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .harness-side {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          align-items: start;
+        }
+        .col-center {
+          min-height: 640px;
+        }
+      }
+      @media (max-width: 760px) {
+        .harness-side {
+          display: flex;
+        }
+      }
+    </style>
+
+    <script type="module" src="/src/dev/volumeHarness.ts"></script>
+  </body>
+</html>

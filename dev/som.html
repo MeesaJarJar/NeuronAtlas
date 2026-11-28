@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#06080f" />
+    <title>Meesa Neuron Atlas · SOM Harness</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 3 28 10v12L16 29 4 22V10L16 3Z" stroke="currentColor" stroke-width="1.2" />
+              <path d="M16 3v13M16 16l12-6M16 16 4 10M16 16v13" stroke="currentColor" stroke-width="0.7" opacity=".55" />
+              <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>SOM LAB</h1>
+            <p>DEV HARNESS · SYNTHETIC ACTIVATIONS · 26 × 26</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="chip busy" id="harnessChip"><i></i><span id="harnessChipText">starting</span></span>
+        </div>
+      </header>
+
+      <main
+        class="layout"
+        style="grid-template-columns: minmax(0, 660px) 400px; justify-content: center; align-items: start"
+      >
+        <section class="col col-center">
+          <div class="panel som-panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <span class="eyebrow">05 / FUNCTIONAL ATLAS</span>
+                <h2>self-organizing map</h2>
+              </div>
+              <select id="somTarget" class="mini-select" aria-label="SOM target">
+                <option value="neuron">neurons</option>
+                <option value="spatial">positions</option>
+              </select>
+            </div>
+
+            <div class="som-stage" id="somStage">
+              <canvas id="somCanvas" width="512" height="512" aria-label="Self-organizing map"></canvas>
+              <div class="som-empty" id="somEmpty">
+                <div class="empty-glyph small" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" fill="none">
+                    <path
+                      d="M8 8h10v10H8zM19 8h10v10H19zM30 8h10v10H30zM8 19h10v10H8zM19 19h10v10H19zM30 19h10v10H30zM8 30h10v10H8zM19 30h10v10H19zM30 30h10v10H30z"
+                      stroke="currentColor"
+                      stroke-width=".8"
+                      opacity=".65"
+                    />
+                  </svg>
+                </div>
+                <p>Train a map over the prompt-conditioned neurons to reveal functional areas.</p>
+              </div>
+            </div>
+
+            <div class="som-controls">
+              <button id="btnTrainSom" class="btn btn-primary btn-sm">Build map</button>
+              <label class="switch">
+                <input type="checkbox" id="somUmatrix" />
+                <span></span>u-matrix
+              </label>
+              <span class="hint mono" id="somHover">cell —</span>
+              <span class="som-status" id="somStatus">idle</span>
+            </div>
+            <div class="som-legend" id="somLegend"></div>
+          </div>
+        </section>
+
+        <aside class="col col-right">
+          <section class="panel inspector-panel" style="max-height: none; min-height: 240px; flex: 1">
+            <div class="panel-head">
+              <span class="eyebrow">06 / INSPECTOR</span>
+              <span class="hint mono" id="inspectorId">—</span>
+            </div>
+            <div id="inspector" class="inspector">
+              <p class="empty-note">
+                Hover or click a map cell to inspect its neurons, their top concepts, and where
+                they live in the network.
+              </p>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="/src/dev/somHarness.ts"></script>
+  </body>
+</html>

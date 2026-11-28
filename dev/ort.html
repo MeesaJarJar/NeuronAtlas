@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ORT WebGPU probe</title>
+    <style>
+      body { font: 12px ui-monospace, monospace; background: #06080f; color: #e7edff; padding: 22px; }
+      pre { white-space: pre-wrap; }
+      .ok { color: #5eead4; }
+      .bad { color: #fb7185; }
+    </style>
+  </head>
+  <body>
+    <h1>ORT WebGPU fp16 probe</h1>
+    <pre id="out">running…</pre>
+    <script type="module">
+      import * as ort from "onnxruntime-web/webgpu";
+
+      const out = document.getElementById("out");
+      const lines = [];
+      const log = (s) => {
+        lines.push(s);
+        out.textContent = lines.join("\n");
+      };
+      window.__ortProbe = (async () => {
+        const result = { ort: ort.env.versions ?? {}, version: null, outputs: [], error: null, ok: false };
+        try {
+          ort.env.wasm.numThreads = 1;
+          ort.env.wasm.simd = true;
+          ort.env.logLevel = "warning";
+          ort.env.wasm.wasmPaths = { wasm: new URL("/ort/ort-wasm-simd-threaded.asyncify.wasm", location.href).href };
+          log(`ort loaded ${ort.env.versions?.web ?? ""}`);
+          const bytes = await (await fetch("/models/tiny-test.onnx")).arrayBuffer();
+          log(`model ${bytes.byteLength} bytes`);
+          const t0 = performance.now();
+          const sess = await ort.InferenceSession.create(bytes, {
+            executionProviders: ["webgpu"],
+            enableMemPattern: false,
+            enableCpuMemArena: false,
+            extra: { session: { use_ort_model_bytes_directly: "1" } },
+          });
+          log(`session ${(performance.now() - t0).toFixed(0)} ms`);
+          const a = new Uint16Array(16).fill(0x3c00); // 1.0
+          const t = new ort.Tensor("float16", a, [1, 4, 4]);
+          const r = await sess.run({ A: t });
+          const o = r.C;
+          result.version = ort.env.versions?.web ?? null;
+          result.outputs.push({
+            name: "C",
+            type: o.type,
+            ctor: o.data?.constructor?.name,
+            length: o.data?.length,
+            dims: o.dims,
+            first: Array.from(o.data.slice(0, 6)),
+          });
+          log(`output type=${o.type} ctor=${o.data?.constructor?.name} dims=${o.dims}`);
+          log(`first=${Array.from(o.data.slice(0, 6)).join(",")}`);
+          result.ok = o.type === "float16" && o.data?.length === 16;
+          log(result.ok ? "FP16 OK" : "unexpected output");
+          await sess.release();
+        } catch (e) {
+          result.error = String(e?.stack || e);
+          log("ERROR " + e);
+        }
+        document.title = result.ok ? "ORT OK" : "ORT FAIL";
+        return result;
+      })();
+    </script>
+  </body>
+</html>

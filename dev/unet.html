@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Probed UNet WebGPU smoke test</title>
+    <style>
+      body { font: 12px ui-monospace, monospace; background: #06080f; color: #e7edff; padding: 22px; }
+      #bar { height: 6px; background: #14203a; border-radius: 3px; overflow: hidden; width: 520px; }
+      #bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6ee7ff, #a78bfa); }
+      pre { white-space: pre-wrap; line-height: 1.5; }
+      .ok { color: #5eead4; }
+      .bad { color: #fb7185; }
+    </style>
+  </head>
+  <body>
+    <h1>Probed UNet · WebGPU smoke test</h1>
+    <div id="bar"><i></i></div>
+    <pre id="out">loading…</pre>
+    <script type="module" src="../src/dev/unetHarness.ts"></script>
+  </body>
+</html>
