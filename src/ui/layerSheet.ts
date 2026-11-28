@@ -230,7 +230,7 @@ class LayerSheetImpl implements LayerSheet {
       caption.textContent = `${info.label} · ${info.res}²`;
 
       button.append(canvas, caption);
-      button.addEventListener("pointerenter", () => this.select(i, "changed"));
+      button.addEventListener("pointerenter", () => this.preview(i));
       button.addEventListener("click", () => this.select(i, "always"));
 
       this.grid.append(button);
@@ -242,6 +242,12 @@ class LayerSheetImpl implements LayerSheet {
   private clearTiles(): void {
     this.grid.replaceChildren();
     this.cells = [];
+  }
+
+  private preview(index: number): void {
+    if (index < 0 || index >= this.cells.length) return;
+    this.selected = index;
+    this.applySelected();
   }
 
   private select(index: number, notify: "changed" | "always"): void {

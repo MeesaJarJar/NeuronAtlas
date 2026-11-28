@@ -163,12 +163,13 @@ Performed by `scripts/prepare_heads.py` on the copy:
 - **49 outputs instead of 33.** Code that assumes the canonical output
   count or fetches every output will transfer more data. Names of the
   original 33 outputs are unchanged and in the same order.
-- **Serving is a separate step.** The cache copy lives outside the Vite
-  public root. It must be copied into `public/models/` (~1.65 GiB) and
-  referenced by the served manifest before the browser can fetch it.
-- **CPU verification only.** WebGPU execution was not tested for this
-  copy. `Identity` is a trivial fp16 op and is normally folded away by
-  onnxruntime-web, but confirm on the target browser before shipping.
+- **Serving is a separate step.** The cache copy is not in `public/models/` by
+  default. It must be copied there (~1.65 GiB) and referenced by the served
+  manifest before the browser can fetch it.
+- **WebGPU verified.** The heads copy was loaded in the browser on an RTX 4070
+  (Chrome 152 / ORT WebGPU 1.23): 49 outputs, 35 inputs, generation completed
+  with the same 33-output behavior and per-head maps available for the sheet.
+  CPU verification remains the reference for numeric equivalence.
 - **Steering coupling.** The probes are post-blend. Reads during an active
   steering mask show edited attention, identical to `attn` at the mean
   level.

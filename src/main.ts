@@ -356,7 +356,13 @@ function renderLightbox(): void {
     const layerLabel =
       s.layer < 0 ? "all layers" : (a.layers[s.layer]?.info.label ?? `layer ${s.layer}`);
     const suffix = editedActivations ? " · steered" : "";
-    lightboxCaption.textContent = `${t?.text ?? "—"} · ${layerLabel} · ${a.prompt.slice(0, 72)}${suffix}`;
+    const label =
+      s.mode === "dominant"
+        ? "dominant token"
+        : s.mode === "entropy"
+          ? "attention entropy"
+          : t?.text ?? "—";
+    lightboxCaption.textContent = `${label} · ${layerLabel} · ${a.prompt.slice(0, 72)}${suffix}`;
   }
 }
 
