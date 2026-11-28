@@ -21,6 +21,11 @@ export interface ManifestLayer {
   /** Optional legacy raw probe. Prefer `attn` when present. */
   q?: string;
   k?: string;
+  /** Optional per-head attention output, [heads, res*res, 77] fp16. */
+  attnHeads?: string;
+  attnHeadsDtype?: "float16" | "float32";
+  /** Head count for `attnHeads` (same as `heads`). */
+  headCount?: number;
   /** Head-averaged cross-attention output, [1, res*res, 77]. */
   attn?: string;
   attnDtype?: "float16" | "float32";
@@ -85,6 +90,12 @@ export interface LayerProbe {
   attn: Float32Array;
   /** [nConcepts * channels], token-major. Raw value projection. */
   v: Float32Array;
+  /**
+   * Optional per-head attention, [heads * nConcepts * res * res], head-major
+   * then token-major. Present only when the probed graph exposes per-head
+   * attention; `info.heads` is the head count.
+   */
+  attnHeads?: Float32Array;
 }
 
 export interface Timings {
@@ -114,6 +125,9 @@ export interface ActivationSet {
 }
 
 export type ViewMode = "volume" | "cloud" | "explode";
+export type VolumeLens = "concept" | "delta" | "entropy";
+export type OverlayMode = "concept" | "dominant" | "entropy";
+export type MatrixMode = "layers" | "coactivation";
 export type SomTargetMode = "neuron" | "spatial";
 
 export interface SomRequest {

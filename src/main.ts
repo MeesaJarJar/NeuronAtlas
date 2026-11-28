@@ -1,6 +1,13 @@
 import "./styles.css";
 import { store } from "./store";
-import type { ActivationSet, SomResult, ViewMode } from "./types";
+import type {
+  ActivationSet,
+  MatrixMode,
+  OverlayMode,
+  SomResult,
+  ViewMode,
+  VolumeLens,
+} from "./types";
 import { SDPipeline } from "./pipeline";
 import { BootPanel, renderConceptChips } from "./ui/boot";
 import {
@@ -18,9 +25,13 @@ import { createVolumeView } from "./viz/volume3d";
 import { createMatrixView } from "./viz/matrix";
 import { createLayerRail } from "./ui/layerRail";
 import { conceptLayerMeans, compositeForExport } from "./viz/overlay";
+import { createLayerProfile } from "./viz/profile";
 import { trainSom, buildSomRequest } from "./som/somClient";
 import { createSomView } from "./viz/somView";
 import { renderInspector, renderSomLegend, clearInspector } from "./ui/inspector";
+import { renderSiteInspector } from "./ui/siteInspector";
+import { createLayerSheet } from "./ui/layerSheet";
+import { createHeadSheet } from "./ui/headSheet";
 import { createPaintLayer } from "./viz/paint";
 import { heatColor } from "./palette";
 import { VisionEncoder } from "./pipeline/vision";
@@ -45,6 +56,18 @@ const imageStage = $("imageStage");
 const overlayToggle = $input("overlayToggle");
 const overlayOpacity = $input("overlayOpacity");
 const overlayLayer = $select("overlayLayer");
+const overlayModeEl = $select("overlayMode");
+const btnSitePick = $btn("btnSitePick");
+const siteMarker = $("siteMarker");
+const profileCanvas = $("profileCanvas") as HTMLCanvasElement | null;
+const profileLabel = $("profileLabel");
+const volumeLensEl = $select("volumeLens");
+const btnRoutes = $btn("btnRoutes");
+const btnLayerSheet = $btn("btnLayerSheet");
+const btnHeadSheet = $btn("btnHeadSheet");
+const matrixModeEl = $("matrixMode");
+const matrixTitle = $("matrixTitle");
+const inspectorModeEl = $("inspectorMode");
 const tokenList = $("tokenList");
 const somTarget = $select("somTarget");
 const btnTrainSom = $btn("btnTrainSom");
@@ -102,6 +125,13 @@ let steerPending = false;
 let steerTimer: number | null = null;
 let comparePct = 50;
 let compareDiff = false;
+let overlayMode: OverlayMode = "concept";
+let matrixMode: MatrixMode = "layers";
+let volumeLens: VolumeLens = "concept";
+let routesOn = false;
+let sitePickOn = false;
+let sitePoint: { x: number; y: number } | null = null;
+let inspectorMode: "som" | "site" = "som";
 
 /* ───────────────────────── views ───────────────────────── */
 
@@ -118,6 +148,10 @@ const volume = createVolumeView($("volumeCanvas")!, {
 });
 volume.setMode(store.state.viewMode);
 volume.setRotation(false);
+volume.setLens(volumeLens);
+volume.setComparison(null, null);
+volume.setRoutes(false);
+updateVolumeModeLabel();
 
 const matrix = createMatrixView(matrixCanvas, {
   onPick: (concept, layer) => {
@@ -125,6 +159,12 @@ const matrix = createMatrixView(matrixCanvas, {
     focusLayer(layer);
   },
 });
+matrix.setMode(matrixMode);
+matrixCanvas.style.height = "92px";
+
+const profile = profileCanvas ? createLayerProfile(profileCanvas) : null;
+const layerSheet = createLayerSheet();
+const headSheet = createHeadSheet();
 
 const layerRail = createLayerRail(layerRailEl!, (layer) => focusLayer(store.state.selectedLayer === layer ? -1 : layer));
 
@@ -190,6 +230,7 @@ function overlayState() {
     layer: store.state.selectedLayer,
     opacity: Number(overlayOpacity?.value ?? 62) / 100,
     enabled: overlayToggle?.checked ?? true,
+    mode: overlayMode,
   };
 }
 
@@ -279,12 +320,19 @@ function renderImages(): void {
   }
 
   const t = store.state.activations?.tokens[state.concept];
+  const layerText = state.layer < 0 ? "all layers" : `layer ${state.layer}`;
   setOverlayLabel(
     compareDiff && editedActivations
       ? "difference · amplified original vs edited"
-      : !store.state.activations || state.concept < 0
+      : !store.state.activations
         ? "concept overlay"
-        : `${t?.text ?? "concept"} · ${state.layer < 0 ? "all layers" : `layer ${state.layer}`}`,
+        : overlayMode === "dominant"
+          ? `dominant token · ${layerText}`
+          : overlayMode === "entropy"
+            ? `attention entropy · ${layerText}`
+            : state.concept < 0
+              ? "concept overlay"
+              : `${t?.text ?? "concept"} · ${layerText}`,
   );
   if (lightboxEl && !lightboxEl.classList.contains("hidden")) renderLightbox();
 }
@@ -309,6 +357,62 @@ function renderLightbox(): void {
       s.layer < 0 ? "all layers" : (a.layers[s.layer]?.info.label ?? `layer ${s.layer}`);
     const suffix = editedActivations ? " · steered" : "";
     lightboxCaption.textContent = `${t?.text ?? "—"} · ${layerLabel} · ${a.prompt.slice(0, 72)}${suffix}`;
+  }
+}
+
+function updateVolumeModeLabel(): void {
+  if (!volumeTitle) return;
+  const visible = store.state.activations ?? baseActivations;
+  const token = visible?.tokens[store.state.primary]?.text;
+  if (volumeLens === "entropy") {
+    volumeTitle.textContent = "cross-attention · entropy";
+  } else if (volumeLens === "delta") {
+    volumeTitle.textContent = token ? `attention delta · “${token}”` : "attention delta";
+  } else {
+    volumeTitle.textContent = token
+      ? `cross-attention · “${token}”`
+      : "cross-attention · layer × space";
+  }
+}
+
+function refreshInspector(): void {
+  if (!inspectorEl) return;
+  const s = store.state;
+  if (inspectorMode === "site") {
+    if (!s.activations || !sitePoint) {
+      clearInspector(inspectorEl);
+      if (inspectorId) inspectorId.textContent = "—";
+      return;
+    }
+    const x = Math.round(sitePoint.x * 511);
+    const y = Math.round(sitePoint.y * 511);
+    if (inspectorId) inspectorId.textContent = `site ${x},${y}`;
+    renderSiteInspector(inspectorEl, {
+      activations: s.activations,
+      original: baseActivations,
+      site: sitePoint,
+      layer: s.selectedLayer,
+    });
+    return;
+  }
+  const cell = s.hoveredCell >= 0 ? s.hoveredCell : s.selectedCell;
+  if (s.som && s.activations && cell >= 0) {
+    renderInspector(inspectorEl, { result: s.som, activations: s.activations, cell });
+    if (inspectorId) inspectorId.textContent = `cell ${cell}`;
+  } else {
+    clearInspector(inspectorEl);
+    if (inspectorId) inspectorId.textContent = "—";
+  }
+}
+
+function refreshProfile(): void {
+  if (!profile) return;
+  const a = store.state.activations ?? baseActivations;
+  const concept = store.state.primary;
+  profile.setActivations(baseActivations, editedActivations, concept);
+  if (profileLabel) {
+    const token = a?.tokens[concept];
+    profileLabel.textContent = token ? token.text : "—";
   }
 }
 
@@ -385,6 +489,14 @@ function updateSteerUI(): void {
   }
   if (btnSteerReset) btnSteerReset.disabled = !editedActivations;
   if (dataModeEl) dataModeEl.hidden = !editedActivations;
+  const deltaOption = volumeLensEl?.querySelector<HTMLOptionElement>('option[value="delta"]');
+  if (deltaOption) deltaOption.disabled = !editedActivations;
+  if (volumeLens === "delta" && !editedActivations) {
+    volumeLens = "concept";
+    if (volumeLensEl) volumeLensEl.value = "concept";
+    volume.setLens("concept");
+    updateVolumeModeLabel();
+  }
   if (paintOn && !canPaint) {
     paintOn = false;
     paint.setEnabled(false);
@@ -412,6 +524,7 @@ function resetSteer(clearMask = true, quiet = false): void {
   paintOn = false;
   paint.setEnabled(false);
   paintCanvas.style.opacity = "0.28";
+  volume.setComparison(baseActivations, null);
   compareDiff = false;
   if (compareDiffEl) compareDiffEl.checked = false;
   if (compareRange) compareRange.disabled = false;
@@ -434,6 +547,7 @@ function resetSteer(clearMask = true, quiet = false): void {
   }
   setSteerStatus(quiet ? "original" : "original · edit cleared");
   updateSteerUI();
+  refreshProfile();
   renderImages();
 }
 
@@ -484,6 +598,7 @@ async function applySteer(): Promise<void> {
     editedActivations = result;
     editLayer = layer;
     displayMode = "edited";
+    volume.setComparison(baseActivations, result);
     setDataButtons();
     if (compareRow) compareRow.hidden = false;
     if (btnSteerReset) btnSteerReset.disabled = false;
@@ -643,6 +758,7 @@ async function generate(): Promise<void> {
     store.setActivations(a);
     baseActivations = a;
     editedActivations = null;
+    volume.setComparison(a, null);
     editLayer = -1;
     displayMode = "original";
     paintOn = false;
@@ -660,11 +776,14 @@ async function generate(): Promise<void> {
     if (btnSteerReset) btnSteerReset.disabled = true;
     setDataButtons();
     setSteerStatus("original");
+    sitePoint = null;
+    if (siteMarker) siteMarker.hidden = true;
     fillOverlayLayers(a);
     paint.setRes(64);
     const firstToken = a.tokens[store.state.primary];
     paint.setColor(firstToken?.color ?? "#6ee7ff");
     updateSteerUI();
+    refreshProfile();
     renderImages();
     setTimings(a.timings);
     setPerf(totalMs(a));
@@ -787,16 +906,17 @@ store.subscribe((s, changed) => {
         hudDot.style.background = t.color;
         hudDot.style.color = t.color;
       }
-      if (volumeTitle) volumeTitle.textContent = `cross-attention · “${t.text}”`;
       layerRail.setWeights(conceptLayerMeans(a, s.primary));
       paint.setColor(t.color);
     } else {
       if (hudToken) hudToken.textContent = "no concept selected";
-      if (volumeTitle) volumeTitle.textContent = "cross-attention · layer × space";
       layerRail.setWeights(null);
     }
+    updateVolumeModeLabel();
+    refreshProfile();
     redrawOverlay();
     updateSteerUI();
+    refreshInspector();
     if (changed.has("primary") && paintOn && editedActivations) scheduleSteer(220);
   }
   if (changed.has("selectedLayer")) {
@@ -805,6 +925,7 @@ store.subscribe((s, changed) => {
     layerRail.setActive(s.selectedLayer);
     redrawOverlay();
     updateSteerUI();
+    refreshInspector();
   }
   if (changed.has("som")) {
     volume.setSom(s.som);
@@ -812,26 +933,13 @@ store.subscribe((s, changed) => {
     if (s.som && s.activations) renderSomLegend(somLegend!, s.som, s.activations.tokens);
     else if (somLegend) somLegend.innerHTML = "";
     somEl.parentElement?.classList.toggle("has-map", !!s.som);
-    if (s.som && s.activations) {
-      const cell = s.hoveredCell >= 0 ? s.hoveredCell : s.selectedCell;
-      if (cell >= 0) renderInspector(inspectorEl!, { result: s.som, activations: s.activations, cell });
-      else clearInspector(inspectorEl!);
-    }
+    refreshInspector();
   }
   if (changed.has("viewMode")) volume.setMode(s.viewMode);
   if (changed.has("selectedCell") || changed.has("hoveredCell")) {
     somView.setSelected(s.selectedCell);
     somView.setHovered(s.hoveredCell);
-    if (s.som && s.activations) {
-      const cell = s.hoveredCell >= 0 ? s.hoveredCell : s.selectedCell;
-      if (cell >= 0) {
-        renderInspector(inspectorEl!, { result: s.som, activations: s.activations, cell });
-        if (inspectorId) inspectorId.textContent = `cell ${cell}`;
-      } else {
-        clearInspector(inspectorEl!);
-        if (inspectorId) inspectorId.textContent = "—";
-      }
-    }
+    refreshInspector();
   }
 });
 
@@ -970,6 +1078,97 @@ viewModeEl?.addEventListener("click", (e) => {
   if (mode === "cloud" && !store.state.som && store.state.activations) void buildSom(store.state.somMode);
 });
 
+overlayModeEl?.addEventListener("change", () => {
+  overlayMode = (overlayModeEl.value as OverlayMode) || "concept";
+  redrawOverlay();
+});
+
+volumeLensEl?.addEventListener("change", () => {
+  volumeLens = (volumeLensEl.value as VolumeLens) || "concept";
+  volume.setLens(volumeLens);
+  updateVolumeModeLabel();
+  updateSteerUI();
+});
+
+btnRoutes?.addEventListener("click", () => {
+  routesOn = !routesOn;
+  volume.setRoutes(routesOn);
+  btnRoutes.classList.toggle("active", routesOn);
+  btnRoutes.setAttribute("aria-pressed", routesOn ? "true" : "false");
+});
+
+btnLayerSheet?.addEventListener("click", () => {
+  const a = store.state.activations ?? baseActivations;
+  if (!a || store.state.primary < 0) {
+    setStatus("select a prompt token first", "err");
+    return;
+  }
+  layerSheet.open(a, store.state.primary, store.state.selectedLayer, (layer) => focusLayer(layer));
+});
+
+btnHeadSheet?.addEventListener("click", () => {
+  const a = store.state.activations ?? baseActivations;
+  const layer = store.state.selectedLayer;
+  if (!a || store.state.primary < 0) {
+    setStatus("select a prompt token first", "err");
+    return;
+  }
+  if (layer < 0) {
+    setStatus("select a cross-attention layer first", "err");
+    return;
+  }
+  headSheet.open(a, store.state.primary, layer);
+});
+
+matrixModeEl?.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-matrix]");
+  if (!btn) return;
+  matrixMode = (btn.dataset.matrix as MatrixMode) || "layers";
+  matrix.setMode(matrixMode);
+  matrixCanvas.style.height = matrixMode === "coactivation" ? "200px" : "92px";
+  matrixModeEl.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+  if (matrixTitle) matrixTitle.textContent = matrixMode === "coactivation" ? "TOKEN × TOKEN" : "TOKEN × LAYER";
+  const hint = $("matrixHint");
+  if (hint) {
+    hint.textContent =
+      matrixMode === "coactivation"
+        ? "spatial similarity · click a row to isolate"
+        : "mean attention · click a cell to focus";
+  }
+});
+
+function setInspectorButtons(): void {
+  inspectorModeEl?.querySelectorAll("button").forEach((b) => {
+    const mode = (b as HTMLButtonElement).dataset.inspector;
+    b.classList.toggle("active", mode === inspectorMode);
+  });
+}
+
+inspectorModeEl?.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-inspector]");
+  if (!btn) return;
+  inspectorMode = btn.dataset.inspector === "site" ? "site" : "som";
+  setInspectorButtons();
+  if (inspectorMode === "site" && !sitePoint) {
+    sitePickOn = true;
+    btnSitePick?.classList.add("active");
+    setStatus("click the render to inspect a site", "idle");
+  }
+  refreshInspector();
+});
+
+btnSitePick?.addEventListener("click", () => {
+  sitePickOn = !sitePickOn;
+  btnSitePick.classList.toggle("active", sitePickOn);
+  imageStage?.classList.toggle("site-pick", sitePickOn);
+  setStatus(sitePickOn ? "site probe on · click the render" : "site probe off", "idle");
+  if (sitePickOn) {
+    inspectorMode = "site";
+    setInspectorButtons();
+    refreshInspector();
+  }
+});
+
 btnRotate?.addEventListener("click", () => {
   rotate = !rotate;
   volume.setRotation(rotate);
@@ -1005,8 +1204,25 @@ infoEl?.addEventListener("click", (e) => {
   if (e.target === infoEl) infoEl?.classList.add("hidden");
 });
 
-imageStage?.addEventListener("click", () => {
+imageStage?.addEventListener("click", (e) => {
   if (!baseActivations || imageStage?.classList.contains("rendering") || paintOn) return;
+  if (sitePickOn) {
+    const rect = imageStage.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    sitePoint = {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    };
+    if (siteMarker) {
+      siteMarker.hidden = false;
+      siteMarker.style.left = `${sitePoint.x * 100}%`;
+      siteMarker.style.top = `${sitePoint.y * 100}%`;
+    }
+    inspectorMode = "site";
+    setInspectorButtons();
+    refreshInspector();
+    return;
+  }
   lightboxEl?.classList.remove("hidden");
   renderLightbox();
 });
@@ -1027,6 +1243,7 @@ window.addEventListener("resize", () => {
   matrix.resize();
   somView.resize();
   paint.resize();
+  profile?.resize();
 });
 
 /* ───────────────────────── boot ───────────────────────── */
@@ -1042,10 +1259,12 @@ async function bootApp(): Promise<void> {
     store.set({ modelLoaded: true, phase: "ready", backend: "webgpu", loadFraction: 1 });
     store.setActivations(a);
     baseActivations = a;
+    volume.setComparison(a, null);
     fillOverlayLayers(a);
     paint.setRes(64);
     paint.setColor(a.tokens[store.state.primary]?.color ?? "#6ee7ff");
     updateSteerUI();
+    refreshProfile();
     renderImages();
     setModelBadge("MOCK DATA", "ok");
     setStatus("mock activations · development mode", "ok");

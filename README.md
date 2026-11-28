@@ -25,9 +25,14 @@ machine.
 ```bash
 npm install
 npm run prepare:models   # one-time: ~2.4 GB download + ONNX probe patch (Python 3.10+)
+npm run prepare:heads    # optional per-head probes: patches a 1.65 GB copy + manifest copy
 npm run prepare:vision   # optional image→concepts: ~3.8 GB source download, 1.2 GB ONNX export
 npm run dev              # http://127.0.0.1:5173
 ```
+
+`prepare:heads` writes `scripts/.cache/unet-probed-heads.onnx` and
+`scripts/.cache/manifest-heads.json`; see `docs/heads-contract.md` for installing them into
+`public/models/`.
 
 The prep scripts need `onnx`, `onnxruntime`, `numpy`; `transformers` and `Pillow` are optional
 (they only regenerate the reference image); the vision export needs `open_clip_torch` and `timm`:
@@ -138,8 +143,10 @@ src/
     vision.ts           CLIP ViT-H/14 image tower + concept retrieval
   viz/
     volume3d.ts         three.js layer-stack volume + neuron cloud
-    matrix.ts           token × layer heatmap
-    overlay.ts          concept heatmap over the render
+    volumeLens.ts       concept/delta/entropy slice helpers
+    profile.ts          16-layer token profile
+    matrix.ts           token × layer / co-activation heatmap
+    overlay.ts          concept / dominant-token / entropy overlays
     somView.ts          26×26 SOM canvas
   som/
     core.ts             seeded SOM + PCA (pure, testable)
@@ -149,6 +156,9 @@ src/
     boot.ts             first-run download overlay
     layerRail.ts        layer selector
     inspector.ts        SOM cell inspector
+    siteInspector.ts    site -> token distribution inspector
+    layerSheet.ts       4×4 layer contact sheet
+    headSheet.ts        per-head contact sheet
     status.ts           header/footer chrome
     vision.ts           image → concept tokens modal
 ```
@@ -157,7 +167,8 @@ Model assets under `public/models/`:
 
 ```
 text_encoder.onnx       CLIP ViT-H/14 text tower (650 MB)
-unet-probed.onnx        steerable SD-Turbo UNet (1.65 GB)
+unet-probed.onnx        canonical 33-output steerable SD-Turbo UNet (1.65 GB)
+unet-probed-heads.onnx  same weights + 16 per-head attention outputs (1.65 GB)
 vae_decoder.onnx        VAE (95 MB)
 clip_vision.onnx        paired CLIP ViT-H/14 image tower (1.2 GB, on demand)
 concepts.bin/.json      precomputed concept embeddings + BPE tokens (~2.5 MB)
@@ -187,8 +198,16 @@ cached with the Cache API; session compilation still happens each page load.
 - **⌘/Ctrl + Enter** — generate
 - **Click a concept chip** — isolate that token everywhere (Shift-click to multi-select)
 - **Click a layer chip** — emphasize one depth plane and pin the image overlay to it
-- **Click a matrix cell** — jump to that token × layer pair
+- **Click a matrix cell** — jump to that token × layer pair; switch the matrix to **co-activation**
+  for a token × token spatial-similarity matrix
 - **slices / explode / cloud** — stacked layer volume, 8 × 2 labelled layer contact sheet, or PCA neuron cloud
+- **lens concept / delta / entropy** — per-layer attention, edited−original attention (after a steer),
+  or per-site attention entropy
+- **routes** — connect the selected token's attention centroid through all 16 layers
+- **sheet / heads** — 4 × 4 layer contact sheet, or per-head contact sheet for the selected layer
+- **overlay concept / dominant / entropy** — color the render by one token, by the winning token at
+  each site, or by attention entropy; **probe site** switches the inspector to a clicked location
+- **03B layer profile** — selected token's mean attention at each layer, original vs edited
 - **Select a layer → paint** — brush a region on the render, then boost / suppress / replace the
   active concept's attention. **All layers** is on by default; uncheck it for a single-layer edit.
 - **original ↔ edited** — wipe the image between the original and steered renders; **diff** shows an
@@ -229,7 +248,8 @@ variant used for stable screenshots/preview (`npx vite --config vite.stable.conf
 ## Notes & limits
 
 - 1-step SD-Turbo only. Multi-step Euler scheduling is intentionally out of scope.
-- Head averaging hides head specialization; per-head maps are a natural next step.
+- The default maps are head-averaged. The optional per-head model exposes 16 extra outputs
+  (26.5 MiB total per UNet run) and lights up the **heads** contact sheet for the selected layer.
 - Attention is correlational. It shows where concepts are routed, not why the model chose them.
 - Steering changes the selected layer's **cross-attention probabilities** at painted sites. It does
   not rewrite `Wq/Wk/Wv` or retrain weights; the rest of the network is frozen. The before/after

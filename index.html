@@ -81,6 +81,7 @@
               <canvas id="paintCanvas" width="512" height="512" aria-hidden="true"></canvas>
               <div class="compare-divider" id="compareDivider" hidden></div>
               <div class="paint-hint" id="paintHint" hidden>draw on this image · not the 3D view</div>
+              <div class="site-marker" id="siteMarker" hidden><i></i></div>
               <div class="image-empty" id="imageEmpty">
                 <div class="empty-glyph" aria-hidden="true">
                   <svg viewBox="0 0 64 64" fill="none"><rect x="9" y="9" width="46" height="46" rx="4" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4" /><path d="M23 40V25l9 6 9-6v15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -92,7 +93,13 @@
             <div class="image-tools">
               <label class="switch"><input type="checkbox" id="overlayToggle" checked /><span></span>overlay</label>
               <input id="overlayOpacity" type="range" min="0" max="100" value="62" aria-label="Overlay opacity" />
+              <select id="overlayMode" class="mini-select" aria-label="Overlay visualization">
+                <option value="concept">concept</option>
+                <option value="dominant">dominant token</option>
+                <option value="entropy">entropy</option>
+              </select>
               <select id="overlayLayer" class="mini-select" aria-label="Overlay layer"><option value="auto">auto</option></select>
+              <button id="btnSitePick" class="btn btn-ghost btn-sm" title="Click the render to inspect a spatial site">probe site</button>
               <button id="btnSaveImage" class="btn btn-ghost btn-sm" disabled>save png</button>
             </div>
             <div class="compare-row" id="compareRow" hidden>
@@ -115,6 +122,14 @@
               <p class="empty-note">Prompt tokens appear here after a render. Each color is a concept channel through the network.</p>
             </div>
           </section>
+
+          <section class="panel profile-panel">
+            <div class="panel-head">
+              <span class="eyebrow">03B / LAYER PROFILE</span>
+              <span class="hint mono" id="profileLabel">—</span>
+            </div>
+            <canvas id="profileCanvas" height="92" aria-label="Selected token attention by layer"></canvas>
+          </section>
         </aside>
 
         <section class="col col-center">
@@ -130,6 +145,14 @@
                   <button data-mode="explode">explode</button>
                   <button data-mode="cloud">cloud</button>
                 </div>
+                <select id="volumeLens" class="mini-select" aria-label="Volume visualization">
+                  <option value="concept">concept</option>
+                  <option value="delta">delta</option>
+                  <option value="entropy">entropy</option>
+                </select>
+                <button id="btnRoutes" class="btn btn-ghost btn-sm" aria-pressed="false" title="Connect the selected token's attention centroid across layers">routes</button>
+                <button id="btnLayerSheet" class="btn btn-ghost btn-sm" title="Open all 16 layers as a 4 x 4 contact sheet">sheet</button>
+                <button id="btnHeadSheet" class="btn btn-ghost btn-sm" title="Show per-head attention for the selected layer">heads</button>
                 <button id="btnRotate" class="btn btn-ghost btn-sm">orbit</button>
                 <button id="btnResetView" class="btn btn-ghost btn-sm">reset</button>
               </div>
@@ -173,7 +196,11 @@
             </div>
             <div class="matrix-wrap">
               <div class="matrix-head">
-                <span class="eyebrow">TOKEN × LAYER</span>
+                <span class="eyebrow" id="matrixTitle">TOKEN × LAYER</span>
+                <div class="seg" id="matrixMode" role="group" aria-label="Matrix mode">
+                  <button data-matrix="layers" class="active">tokens × layers</button>
+                  <button data-matrix="coactivation">co-activation</button>
+                </div>
                 <span class="hint" id="matrixHint">mean attention · click a cell to focus</span>
               </div>
               <canvas id="matrixCanvas" height="128"></canvas>
@@ -213,6 +240,10 @@
           <section class="panel inspector-panel">
             <div class="panel-head">
               <span class="eyebrow">06 / INSPECTOR</span>
+              <div class="seg" id="inspectorMode" role="group" aria-label="Inspector mode">
+                <button data-inspector="som" class="active">som</button>
+                <button data-inspector="site">site</button>
+              </div>
               <span class="hint mono" id="inspectorId">—</span>
             </div>
             <div id="inspector" class="inspector">

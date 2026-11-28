@@ -147,6 +147,34 @@ check(
 );
 const zeroShares = attentionShares([0, 0]);
 check("zero mass gives zero shares", zeroShares[0] === 0 && zeroShares[1] === 0);
+
+// Optional per-head contract: [heads, sites, seq] -> [heads * nConcepts * sites].
+const headManifest = structuredClone(manifest);
+headManifest.layers[0].attnHeads = "heads";
+headManifest.layers[0].headCount = 2;
+const headData = new Float32Array(2 * sites * seq);
+for (let s = 0; s < sites; s++) {
+  const base = s * seq;
+  headData[base + 1] = 0.2;
+  headData[base + 2] = 0.8;
+  headData[sites * seq + base + 1] = 0.7;
+  headData[sites * seq + base + 2] = 0.3;
+}
+const headTensors = new Map(tensors);
+headTensors.set("heads", { type: "float32", dims: [2, sites, seq], data: headData });
+const headResult = await computeProbes(headManifest, ids, concepts, headTensors);
+const heads = headResult.layers[0].attnHeads;
+check(
+  "per-head maps decode token-major per head",
+  heads instanceof Float32Array &&
+    heads.length === 2 * 2 * sites &&
+    Math.abs(heads[0] - 0.2) < 1e-6 &&
+    Math.abs(heads[sites] - 0.8) < 1e-6 &&
+    Math.abs(heads[2 * sites] - 0.7) < 1e-6 &&
+    Math.abs(heads[3 * sites] - 0.3) < 1e-6,
+  heads ? `${heads[0]}, ${heads[sites]}, ${heads[2 * sites]}, ${heads[3 * sites]}` : "missing",
+);
+
 check(
   "progress fires once per layer",
   progress.length === 1 && progress[0].done === 1 && progress[0].total === 1,

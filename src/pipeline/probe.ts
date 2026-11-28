@@ -66,7 +66,7 @@ function requireTensor(
   qkv: Map<string, Tensor>,
   name: string,
   info: ManifestLayer,
-  slot: "attn" | "q" | "k" | "v",
+  slot: "attn" | "attnHeads" | "q" | "k" | "v",
 ): Tensor {
   const tensor = qkv.get(name);
   if (!tensor) {
@@ -170,7 +170,34 @@ function probeFromAttn(
     }
   }
 
-  return { probe: { info, attn: attnOut, v: vOut }, layerSum };
+  let headsOut: Float32Array | undefined;
+  const headCount = info.headCount ?? info.heads;
+  if (info.attnHeads && Number.isInteger(headCount) && headCount > 0) {
+    const headsTensor = requireTensor(qkv, info.attnHeads, info, "attnHeads");
+    validateDims(headsTensor, info, "attnHeads", [headCount, sites, seqLen]);
+    const rawHeads = tensorToFloat32(headsTensor);
+    headsOut = new Float32Array(headCount * nConcepts * sites);
+    for (let h = 0; h < headCount; h++) {
+      const headBase = h * sites * seqLen;
+      const outBase = h * nConcepts * sites;
+      for (let s = 0; s < sites; s++) {
+        const row = headBase + s * seqLen;
+        let denom = 0;
+        for (let c = 0; c < nConcepts; c++) {
+          const value = rawHeads[row + positions[c]];
+          if (value > 0) denom += value;
+        }
+        const inv = denom > 0 ? 1 / denom : 0;
+        for (let c = 0; c < nConcepts; c++) {
+          const rawValue = rawHeads[row + positions[c]];
+          headsOut[outBase + c * sites + s] =
+            denom > 0 ? (rawValue > 0 ? rawValue : 0) * inv : uniform;
+        }
+      }
+    }
+  }
+
+  return { probe: { info, attn: attnOut, v: vOut, ...(headsOut ? { attnHeads: headsOut } : {}) }, layerSum };
 }
 
 /**

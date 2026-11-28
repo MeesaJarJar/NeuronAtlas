@@ -286,6 +286,7 @@ function probeOutputNames(layers: readonly ManifestLayer[]): string[] {
       if (layer.q) names.add(layer.q);
       if (layer.k) names.add(layer.k);
     }
+    if (layer.attnHeads) names.add(layer.attnHeads);
     names.add(layer.v);
   }
   return Array.from(names);
@@ -866,6 +867,7 @@ export class SDPipeline {
         const names = layer.attn
           ? [layer.attn, layer.v]
           : [layer.q, layer.k, layer.v].filter((name): name is string => typeof name === "string");
+        if (layer.attnHeads) names.push(layer.attnHeads);
         for (const name of names) {
           if (!available.has(name)) {
             throw new Error(

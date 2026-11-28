@@ -2068,3 +2068,91 @@ textarea:focus {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ── additional visualization controls ─────────────────────────────────── */
+
+.image-tools {
+  flex-wrap: wrap;
+}
+
+.volume-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.matrix-head {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.matrix-head .seg {
+  margin-left: auto;
+}
+
+.matrix-head .hint {
+  flex-basis: 100%;
+}
+
+.profile-panel {
+  flex: none;
+  padding: 10px 12px 12px;
+}
+
+.profile-panel .panel-head {
+  margin-bottom: 6px;
+}
+
+.profile-panel canvas {
+  display: block;
+  width: 100%;
+  height: 92px;
+}
+
+.site-marker {
+  position: absolute;
+  z-index: 7;
+  width: 15px;
+  height: 15px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #6ee7ff;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px rgba(3, 5, 10, 0.85),
+    0 0 14px rgba(110, 231, 255, 0.75);
+}
+
+.site-marker i {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #6ee7ff;
+}
+
+.site-marker[hidden] {
+  display: none;
+}
+
+.inspector-panel .panel-head {
+  gap: 6px;
+}
+
+.inspector-panel .panel-head .seg {
+  margin-left: auto;
+}
+
+.inspector-panel .seg button {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 8px;
+}
+
+#btnSitePick.active {
+  border-color: rgba(110, 231, 255, 0.55);
+  color: var(--accent);
+  background: rgba(110, 231, 255, 0.08);
+}
+
+.image-stage.site-pick {
+  cursor: crosshair;
+}

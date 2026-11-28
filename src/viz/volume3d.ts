@@ -12,8 +12,21 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { ActivationSet, LayerProbe, ManifestLayer, SomResult, ViewMode } from "../types";
-import { emphasize, heatColor, normalizeSlice, tokenColor } from "../palette";
+import type {
+  ActivationSet,
+  ManifestLayer,
+  SomResult,
+  ViewMode,
+  VolumeLens,
+} from "../types";
+import { heatColor, tokenColor } from "../palette";
+import {
+  attentionCentroid,
+  buildConceptPixels,
+  buildDeltaPixels,
+  buildEntropyPixels,
+  SLICE_TEX_SIZE,
+} from "./volumeLens";
 
 export interface VolumeViewOptions {
   onLayerPick?: (layer: number) => void;
@@ -25,6 +38,17 @@ export interface VolumeView {
   setConcept(concept: number): void;
   setLayer(layer: number): void;
   setMode(mode: ViewMode): void;
+  /**
+   * Switch the per-layer texture source.
+   * - `concept`: the selected token's attention (default).
+   * - `delta`: edited minus original attention, supplied by `setComparison`.
+   * - `entropy`: per-site attention entropy over the prompt tokens.
+   */
+  setLens(lens: VolumeLens): void;
+  /** Supply the pair used by the delta lens. Either side may be null. */
+  setComparison(original: ActivationSet | null, edited: ActivationSet | null): void;
+  /** Toggle the concept-route polyline through per-layer attention centroids. */
+  setRoutes(on: boolean): void;
   setSom(som: SomResult | null): void;
   setRotation(on: boolean): void;
   resetView(): void;
@@ -34,7 +58,6 @@ export interface VolumeView {
 
 const FALLBACK_LAYERS = 16;
 const FALLBACK_RES = [64, 64, 32, 32, 16, 16, 8, 16, 16, 16, 32, 32, 32, 64, 64, 64];
-const SLICE_TEX = 64;
 const SPACING = 0.13;
 const BASE_SIZE = 2.2;
 const FOG_COLOR = 0x04060c;
@@ -62,6 +85,8 @@ const EXPLODE_HOME_TARGET = new THREE.Vector3(0, -0.06, 0);
 const LABEL_INDICES = new Set([0, 15]);
 const LABEL_W = 0.62;
 const LABEL_H = 0.155;
+/** Lift the route off each slice in z so it never z-fights the texture. */
+const ROUTE_Z_OFFSET = 0.035;
 
 const HOME_POSITION = new THREE.Vector3(2.05, 1.35, 3.15);
 const HOME_TARGET = new THREE.Vector3(0, 0.08, 0);
@@ -89,60 +114,14 @@ function layerSize(res: number): number {
 }
 
 /**
- * Build one 64x64 RGBA texture from `probe`'s attention slice for `concept`.
- * The source map is normalized per layer at p99.5, then emphasized. Bilinear
- * sampling hides the 8x8 / 16x16 pixelation without looking synthetic.
+ * Wrap one 64x64 RGBA buffer in a DataTexture. The slice helpers in
+ * `volumeLens.ts` already flipped the rows, so `flipY` stays false.
  */
-function buildAttentionTexture(
-  probe: LayerProbe,
-  concept: number,
-  alphaGain: number,
-): THREE.DataTexture | null {
-  const res = probe.info.res;
-  const n = res * res;
-  const offset = concept * n;
-  if (concept < 0 || n <= 0 || offset + n > probe.attn.length) return null;
-
-  const { data } = normalizeSlice(probe.attn, offset, n, 0.995);
-  const bytes = new Uint8Array(SLICE_TEX * SLICE_TEX * 4);
-
-  const sample = (u: number, v: number): number => {
-    const fx = u * res - 0.5;
-    const fy = v * res - 0.5;
-    const x0 = Math.min(res - 1, Math.max(0, Math.floor(fx)));
-    const y0 = Math.min(res - 1, Math.max(0, Math.floor(fy)));
-    const x1 = Math.min(res - 1, x0 + 1);
-    const y1 = Math.min(res - 1, y0 + 1);
-    const tx = Math.min(1, Math.max(0, fx - x0));
-    const ty = Math.min(1, Math.max(0, fy - y0));
-    const a = data[y0 * res + x0];
-    const b = data[y0 * res + x1];
-    const c = data[y1 * res + x0];
-    const d = data[y1 * res + x1];
-    return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
-  };
-
-  for (let py = 0; py < SLICE_TEX; py++) {
-    // DataTexture rows upload bottom-up; flip so attention row 0 is the top
-    // of the plane, matching the source image orientation.
-    const v = 1 - (py + 0.5) / SLICE_TEX;
-    for (let px = 0; px < SLICE_TEX; px++) {
-      const u = (px + 0.5) / SLICE_TEX;
-      const value = sample(u, v);
-      const t = emphasize(value, 0.62);
-      const [r, g, b] = heatColor(t);
-      const i = (py * SLICE_TEX + px) * 4;
-      bytes[i] = Math.round(r * 255);
-      bytes[i + 1] = Math.round(g * 255);
-      bytes[i + 2] = Math.round(b * 255);
-      bytes[i + 3] = Math.round((0.04 + 0.96 * t) * alphaGain * 255);
-    }
-  }
-
+function makeSliceTexture(bytes: Uint8Array): THREE.DataTexture {
   const tex = new THREE.DataTexture(
     bytes,
-    SLICE_TEX,
-    SLICE_TEX,
+    SLICE_TEX_SIZE,
+    SLICE_TEX_SIZE,
     THREE.RGBAFormat,
     THREE.UnsignedByteType,
   );
@@ -313,6 +292,11 @@ export function createVolumeView(
   let activation: ActivationSet | null = null;
   let concept = 0;
   let mode: ViewMode = "volume";
+  let lens: VolumeLens = "concept";
+  let comparisonOriginal: ActivationSet | null = null;
+  let comparisonEdited: ActivationSet | null = null;
+  let routesOn = false;
+  let routeLine: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial> | null = null;
   let som: SomResult | null = null;
   let selectedLayer = -1;
   let hoveredLayer = -1;
@@ -484,6 +468,8 @@ export function createVolumeView(
     scene.remove(stack.group);
     disposeObject(stack.group);
     stack = null;
+    // The route is a child of the stack group; it was disposed above.
+    routeLine = null;
   }
 
   function refreshLayerTexture(visual: LayerVisual, alphaGain: number): void {
@@ -492,11 +478,21 @@ export function createVolumeView(
     mat.map = null;
     if (old) old.dispose();
 
-    const probe = activation?.layers[visual.index];
-    const tex =
-      activation && probe && concept >= 0
-        ? buildAttentionTexture(probe, concept, alphaGain)
-        : null;
+    const probe = activation?.layers[visual.index] ?? null;
+    let bytes: Uint8Array | null = null;
+    if (probe) {
+      if (lens === "concept") {
+        bytes = buildConceptPixels(probe, concept, alphaGain);
+      } else if (lens === "delta") {
+        const original = comparisonOriginal?.layers[visual.index] ?? null;
+        const edited = comparisonEdited?.layers[visual.index] ?? null;
+        bytes = buildDeltaPixels(original, edited, concept, alphaGain);
+      } else {
+        bytes = buildEntropyPixels(probe, activation?.tokens.length ?? 0, alphaGain);
+      }
+    }
+
+    const tex = bytes ? makeSliceTexture(bytes) : null;
     visual.textureGain = tex ? alphaGain : 0;
     if (tex) {
       mat.map = tex;
@@ -522,6 +518,66 @@ export function createVolumeView(
   function textureGainFor(index: number): number {
     if (mode === "explode") return EXPLODE_ALPHA_GAIN;
     return index === selectedLayer ? FOCUS_ALPHA_GAIN : SLICE_ALPHA_GAIN;
+  }
+
+  // ── concept route ───────────────────────────────────────────────────────
+  function clearRoute(): void {
+    if (!routeLine) return;
+    routeLine.removeFromParent();
+    routeLine.geometry.dispose();
+    routeLine.material.dispose();
+    routeLine = null;
+  }
+
+  /**
+   * Connect the selected concept's attention centroid in every layer. The
+   * route always reads `activation` (the displayed set), even in delta lens;
+   * `attentionCentroid` skips layers with zero or non-finite mass.
+   */
+  function updateRoute(): void {
+    clearRoute();
+    if (!routesOn || !stack || !activation || mode === "cloud") return;
+    if (concept < 0 || concept >= activation.tokens.length) return;
+
+    const count = Math.min(stack.visuals.length, activation.layers.length);
+    if (count < 2) return;
+
+    // Nudge the line toward the viewer's z side of the stack. depthTest is off
+    // as a second guard, so the route stays legible while orbiting.
+    const zOffset =
+      ROUTE_Z_OFFSET * (camera.position.z >= controls.target.z ? 1 : -1);
+
+    const points: THREE.Vector3[] = [];
+    for (let i = 0; i < count; i++) {
+      const visual = stack.visuals[i];
+      const centroid = attentionCentroid(activation.layers[i], concept);
+      if (!centroid) continue;
+      points.push(
+        new THREE.Vector3(
+          visual.group.position.x + (centroid.u - 0.5) * visual.size,
+          visual.group.position.y + (0.5 - centroid.v) * visual.size,
+          visual.group.position.z + zOffset,
+        ),
+      );
+    }
+    if (points.length < 2) return;
+
+    const token = activation.tokens[concept];
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const material = new THREE.LineBasicMaterial({
+      color: token?.color ?? "#6ee7ff",
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+      depthWrite: false,
+      fog: false,
+    });
+    const line = new THREE.Line(geometry, material);
+    line.name = "concept-route";
+    line.renderOrder = 25;
+    line.frustumCulled = false;
+    stack.group.add(line);
+    routeLine = line;
   }
 
   function buildStack(): void {
@@ -629,6 +685,7 @@ export function createVolumeView(
     scene.add(group);
     stack = { group, visuals, picks };
     updateTextures();
+    updateRoute();
     ensureCameraFit();
   }
 
@@ -943,6 +1000,30 @@ export function createVolumeView(
     setConcept(next: number): void {
       concept = Number.isFinite(next) ? Math.round(next) : -1;
       updateTextures();
+      updateRoute();
+    },
+
+    setLens(next: VolumeLens): void {
+      const normalized: VolumeLens =
+        next === "delta" || next === "entropy" ? next : "concept";
+      if (lens === normalized) return;
+      lens = normalized;
+      updateTextures();
+      updateRoute();
+    },
+
+    setComparison(original: ActivationSet | null, edited: ActivationSet | null): void {
+      comparisonOriginal = original;
+      comparisonEdited = edited;
+      updateTextures();
+      updateRoute();
+    },
+
+    setRoutes(on: boolean): void {
+      const next = !!on;
+      if (routesOn === next) return;
+      routesOn = next;
+      updateRoute();
     },
 
     setLayer(layer: number): void {

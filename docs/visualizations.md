@@ -1,70 +1,42 @@
-# Visualization roadmap
+# Visualization modes
 
-Current volume modes:
+Implemented in the current app:
 
-- **Slices** — the 16 cross-attention planes stacked along Z, sized by feature resolution
-  (64² → 8² → 64²).
-- **Explode** — the same 16 planes as an 8 × 2 labelled contact sheet, equal display size,
-  for direct layer-to-layer comparison.
-- **Cloud** — the PCA/SOM neuron cloud.
+- **Slices** — 16 cross-attention planes stacked along Z, sized by feature resolution.
+- **Explode** — the same 16 planes as an 8 × 2 labelled contact sheet at equal size.
+- **Cloud** — PCA/SOM neuron cloud.
 
-Candidate additions, roughly ordered by value for the project.
+## Volume lenses
 
-## 1. Layer profile for the selected token
+- **Concept** — one prompt token's per-layer attention.
+- **Delta** — `edited − original` attention after a steer; cyan positive, amber negative.
+- **Entropy** — per-site entropy over prompt tokens; diffuse vs focused regions.
 
-A compact bar chart of the selected token's mean attention at each of the 16 layers, with a second
-bar for the steered render. Answers "which layers does this concept use, and which layers did the
-edit change?" Uses data already in `LayerProbe.attn`; no model change.
+**Routes** connects the selected token's attention centroid through all 16 layers. **Sheet** opens a
+large 4 × 4 layer contact sheet; **Heads** opens per-head maps for the selected layer when the
+optional heads model is installed.
 
-## 2. Concept route
+## Render overlays
 
-For the selected token, compute the attention centroid at every layer and connect the centroids
-through the volume. In **Slices** the route moves through depth; in **Explode** it connects the
-corresponding frames. Reveals whether a concept stays in one region or migrates across depth.
-Uses existing attention maps; medium effort.
+- **Concept** — one token's spatial attention heatmap.
+- **Dominant token** — categorical color of the winning token at each site.
+- **Entropy** — attention uncertainty.
+- **Probe site** — click the render to inspect that location in the inspector.
 
-## 3. Dominant-token map
+## Analysis panels
 
-A 2D overlay where each spatial site is colored by the prompt token with the largest attention at
-that site, instead of showing one concept at a time. Gives a categorical "which concept owns this
-region?" map and makes prompt competition visible. Medium effort.
+- **Layer profile** — selected token's mean attention per layer, original vs edited.
+- **Site inspector** — token distribution at a clicked site, plus its per-layer attention profile.
+- **Token × layer** — mean attention matrix.
+- **Co-activation** — token × token spatial similarity.
+- **Layer contact sheet** — all 16 layers, large.
+- **Head contact sheet** — all heads of the selected layer (requires the heads model).
 
-## 4. Attention delta volume
+## Possible next work
 
-For a steered render, show `edited - original` per layer as a signed volume (cyan = increased,
-amber = decreased). This is the attention analogue of the image **diff** toggle and directly shows
-what a paint stroke changed. High value for steering, medium effort.
-
-## 5. Site inspector
-
-Click a spatial site to see its attention distribution over prompt tokens and layers, plus the
-effect of the current steering mask at that site. Complements the existing token-first inspector
-with a location-first view. Medium-high effort because it needs a new pick/lens UI.
-
-## 6. Concept co-activation matrix
-
-A token × token matrix of spatial attention similarity across layers. Highlights concepts that
-compete for the same regions or move together (for example `snowy` / `cabin` / `pine`). Medium
-effort; useful for prompt design.
-
-## 7. Attention entropy map
-
-Per-site entropy over prompt tokens, shown as an overlay or volume. Low entropy means a site is
-committed to one concept; high entropy means several concepts compete. Useful for finding ambiguous
-regions and for interpreting steering failures. Medium effort.
-
-## 8. Large 2D contact sheet
-
-A DOM/canvas version of **Explode** with larger labels, per-frame hover, and a selected-layer
-outline. Complements the 3D contact sheet on narrow screens. Low-medium effort.
-
-## Later: per-head probes
-
-The current graph exposes head-averaged attention. Adding per-head `attn` outputs would enable head
-specialization views (small multiples per head, head agreement), but requires re-exporting the
-probed UNet and enlarging the probe payload.
-
----
-
-Recommended next batch: **layer profile + concept route + attention delta volume**. Together they
-answer where a concept lives, how it moves through depth, and what steering actually changed.
+- **Cross-layer consistency** — per-site agreement/variance across layers.
+- **Token ablation** — actual output-change percentages from removing each token and re-running the
+  UNet; causal but ~17 extra passes.
+- **Head comparison** — rank heads by specialization or agreement for a selected concept.
+- **Route aggregation** — overlay multiple tokens' centroid paths at once.
+- **3D delta/entropy in the SOM cloud** — color the neuron cloud by the same lens.
